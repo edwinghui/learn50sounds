@@ -30,6 +30,7 @@ article>svg{position:absolute;width:100%;bottom:-1px;z-index:-1}
 #glyph.word{font-size:clamp(48px,14vw,76px)}
 #glyph.done{font:bold 28px system-ui}
 #answer{font-size:25px;font-weight:700;min-height:38px;color:#243f93}
+#listen{position:absolute;right:12px;top:8px;padding:6px 10px;font-size:13px}
 #hint{margin:0 0 15px;text-align:center;min-height:21px}
 .actions button{flex:1;min-height:62px;font-size:17px;border:none}
 .primary{background:var(--blue);color:white}
@@ -70,17 +71,17 @@ h2{font-size:20px;margin:0}
 <path stroke="#ffedd4" stroke-width="2" d="M277 115h84m-113 5h63m1 4h22"/>
 <path fill="none" stroke="#375582" stroke-width="2" stroke-linecap="round" d="M65 51q5-1 8 3 2-5 8-6m1-9q4 0 6 3 2-4 6-5"/>
 </svg>
-<div id="tag"></div><div><div id="glyph" lang="ja"></div><div id="answer"></div></div>
+<button id="listen" hidden>Listen</button><div id="tag"></div><div><div id="glyph" lang="ja"></div><div id="answer"></div></div>
 </article>
 <p id="hint"></p>
 <div class="actions" id="buttons"></div>
-<footer>Saved on this device · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL v3.0</a> · © 2026</footer>
+<footer>Each rating saves on this device · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL v3.0</a> · © 2026</footer>
 </main>
 <dialog id="panel">
 <div class="top row"><h2>Progress &amp; filters</h2><button class="primary" id="close">Done</button></div>
 <p id="summary"></p>
 <div class="legend"><span class="grey">New</span><span class="red">Forgot</span><span class="gold">Learning</span><span class="green">Mastered</span></div>
-<p>Tap a kana to include or exclude it. Three instant recalls on separate review days earn green. Changing filters restarts the round.</p>
+<p>Tap a kana to include or exclude it. Three instant recalls on separate review days earn green. Changing filters resets unfinished rounds but keeps your ratings.</p>
 <div class="row"><button id="all">Select all</button><button id="none">Deselect all</button></div>
 <div id="groups"></div>
 </dialog>
@@ -188,6 +189,57 @@ function batch(pool){
 }
 let selectedPairs=[]
 let mode=0, deck, queue, retries, current, previous, pair, total, fast, started, elapsed, timer, remaining, active, paused, revealed, misses
+const roundKey = i => 'kanaDay.round.v1.'+i
+function checkpoint(){
+    if(!active||!total)return
+    save(roundKey(mode),{
+        filters:enabled.join(),deck,queue,retries,current,selectedPairs,
+        total,fast,remaining,misses:[...misses]
+    })
+}
+function offerResume(){
+    const r=read(roundKey(mode),null)
+    if(!r||r.filters!==enabled.join()||!r.deck?.includes(r.current))return false
+    total=r.total
+    fast=r.fast
+    remaining=r.remaining
+    progress()
+    $('tag').textContent=tabs[mode].textContent+' · Saved round'
+    $('glyph').textContent=total+' reviewed'
+    $('hint').textContent='Your next card is ready.'
+    actions([['New round','grey',()=>reset(mode,true)],['Resume','primary',()=>{
+        ;({deck,queue,retries,current,selectedPairs}=r)
+        misses=new Set(r.misses)
+        previous=current
+        active=true
+        lastTick=performance.now()
+        showCard()
+        if(mode===3)timer=setInterval(()=>{if(!paused)tick()},100)
+    }]])
+    return true
+}
+let speech
+function stopSpeech(){
+    $('listen').hidden=true
+    if(speech){
+        speech=null
+        window.speechSynthesis.cancel()
+    }
+}
+$('listen').onclick=()=>{
+    const synth=window.speechSynthesis
+    const unavailable=()=>{$('hint').textContent='Japanese audio unavailable. Check your device’s Japanese voice settings.'}
+    if(!synth||!window.SpeechSynthesisUtterance)return unavailable()
+    const voice=synth.getVoices().find(v=>/^ja(-|_|$)/i.test(v.lang))
+    const sound=new SpeechSynthesisUtterance(current)
+    sound.lang='ja-JP'
+    if(voice)sound.voice=voice
+    sound.rate=0.85
+    speech=sound
+    sound.onerror=()=>{if(speech===sound)unavailable()}
+    synth.cancel()
+    synth.speak(sound)
+}
 function actions(items){
     $('buttons').replaceChildren(...items.map(([label,style,fn])=>{
         const b=document.createElement('button')
@@ -204,7 +256,10 @@ function progress(){
 }
 function reset(nextMode,go=false){
     clearInterval(timer)
+    stopSpeech()
     mode=nextMode
+    save('kanaDay.lastMode',mode)
+    if(go)save(roundKey(mode),null)
     tabs.forEach((t,i)=>t.setAttribute('aria-pressed',mode===i))
     total=fast=0
     remaining=60000
@@ -232,6 +287,7 @@ function reset(nextMode,go=false){
         return
     }
     if(go) return begin()
+    if(offerResume())return
     $('tag').textContent=['Daily practice','Spot the difference','Word practice','60 seconds'][mode]
     $('glyph').className=mode===1||mode===2?'word':''
     $('glyph').textContent=mode===1?[...pair].join('  '):deck[0]
@@ -277,6 +333,11 @@ function card(){
         current=queue.shift()
     }
     previous=current
+    showCard()
+    checkpoint()
+}
+function showCard(){
+    stopSpeech()
     revealed=false
     $('tag').textContent=mode===2?'Read aloud':index(current)<71?'Hiragana':'Katakana'
     $('glyph').className=mode===2?'word':''
@@ -289,6 +350,7 @@ function card(){
 function reveal(){
     elapsed=performance.now()-started
     revealed=true
+    $('listen').hidden=false
     $('answer').textContent=roma(current)
     const other=mode===1?[...selectedPairs.find(p=>p.includes(current))].find(c=>c!==current):null
     const extra=other?'Compare with '+other+' ('+roma(other)+')':words[current]||'How did you do?'
@@ -326,13 +388,17 @@ function grade(g){
 function finish(){
     clearInterval(timer)
     active=false
+    stopSpeech()
+    save(roundKey(mode),null)
     $('tag').textContent='Round complete'
     $('glyph').className='done'
     $('glyph').textContent=fast+' of '+total+' instant'
     $('answer').textContent=''
     $('hint').textContent=misses.size?'Worth revisiting · '+[...misses].slice(0,6).join('  '):total?'Every card felt instant.':'Try again when ready.'
     const options=[['Another round','primary',()=>reset(mode,true)]]
-    if(misses.size)options.unshift(['Retry tricky ones','grey',()=>{const cards=[...misses];reset(mode);deck=cards;begin()}])
+    if(misses.size)options.unshift(['Retry tricky ones','grey',()=>{const cards=[...misses];save(roundKey(mode),null);reset(mode);deck=cards
+        if(mode===1)selectedPairs=pairs.filter(allowed)
+        begin()}])
     actions(options)
 }
 document.addEventListener('keydown',event=>{
@@ -345,6 +411,8 @@ document.addEventListener('keydown',event=>{
 let original, pauseTime
 function pause(){
     if(!active||paused)return
+    if(mode===3){tick();if(!active)return}
+    checkpoint()
     paused=true
     pauseTime=performance.now()
 }
@@ -403,10 +471,12 @@ $('close').onclick=()=>$('panel').close()
 $('panel').onclose=()=>{
     if(original!==enabled.join()){
         save('megaTrainerSettings',enabled)
+        tabs.forEach((_,i)=>save(roundKey(i),null))
         reset(mode)
     }else resume()
 }
 tabs.forEach((t,i)=>t.onclick=()=>{if(mode!==i)reset(i)})
-reset(0)
+const lastMode=read('kanaDay.lastMode',0)
+reset([0,1,2,3].includes(lastMode)?lastMode:0)
 </script>
 </html>
