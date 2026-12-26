@@ -1,177 +1,93 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Japanese Script Mega-Trainer (2026 Edition)</title>
-    <style>
-        /* Modern CSS reset for consistent sizing */
-        * { box-sizing: border-box; }
-
-        body { 
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
-            text-align: center; 
-            background: #f0f2f5; 
-            padding: 10px; /* Reduced padding for small screens */
-            margin: 0;
-            color: #333; 
-        }
-
-        #container { 
-            background: white; 
-            padding: 20px; 
-            border-radius: 15px; 
-            box-shadow: 0 8px 16px rgba(0,0,0,0.1); 
-            display: block; 
-            width: 100%;
-            max-width: 500px; /* Limits size on desktop but fluid on mobile */
-            margin: 20px auto;
-        }
-        
-        /* Display Area - Responsive Font Sizes */
-        #answer { 
-            font-size: 2em; 
-            color: #007bff; 
-            height: 1.2em; 
-            margin-bottom: 5px; 
-            font-weight: bold; 
-        }
-        #letter { 
-            font-size: 30vw; /* Scales with screen width */
-            max-font-size: 10em;
-            line-height: 1.1em; 
-            margin-bottom: 20px; 
-            min-height: 1.2em; 
-        }
-
-        /* Adjust font size for larger screens to prevent it from getting too big */
-        @media (min-width: 500px) {
-            #letter { font-size: 8em; }
-        }
-        
-        /* Controls - Larger touch targets */
-        button { 
-            padding: 15px 20px; 
-            font-size: 1.1em; 
-            cursor: pointer; 
-            border-radius: 10px; 
-            border: 1px solid #ddd; 
-            background: #fff; 
-            transition: 0.2s;
-            margin: 5px 0;
-            width: 100%; /* Full width for easy tapping */
-            -webkit-tap-highlight-color: transparent;
-        }
-        
-        button:active { background: #e9ecef; }
-
-        #generate { 
-            background: #28a745; 
-            color: white; 
-            border: none; 
-            font-weight: bold; 
-        }
-        #generate:active { background: #218838; }
-
-        /* Settings Panel */
-        #settings-panel { 
-            margin-top: 20px; 
-            display: none; 
-            text-align: left; 
-            background: #fff; 
-            padding: 15px; 
-            border-radius: 15px; 
-            border: 1px solid #ddd; 
-            width: 100%;
-            max-width: 800px; 
-            margin-left: auto; 
-            margin-right: auto; 
-        }
-
-        .section-title { 
-            background: #eee; 
-            padding: 8px 12px; 
-            margin-top: 15px; 
-            font-weight: bold; 
-            border-radius: 6px; 
-            font-size: 0.9em;
-        }
-
-        /* Improved Grid for Mobile */
-        .checkbox-grid { 
-            display: grid; 
-            grid-template-columns: repeat(auto-fill, minmax(65px, 1fr)); 
-            gap: 10px; 
-            margin: 10px 0; 
-        }
-
-        .check-item { 
-            display: flex; 
-            flex-direction: column; /* Stacked for easier vertical tapping */
-            align-items: center; 
-            justify-content: center;
-            font-size: 1em; 
-            cursor: pointer; 
-            padding: 10px 5px; 
-            border: 1px solid #eee; 
-            border-radius: 8px; 
-            background: #fafafa;
-        }
-
-        .check-item input { 
-            transform: scale(1.4); /* Larger checkboxes */
-            margin-bottom: 8px; 
-        }
-
-        footer { 
-            margin: 40px auto 20px; 
-            font-size: 0.75em; 
-            color: #777; 
-            line-height: 1.4; 
-            max-width: 90%;
-        }
-    </style>
-</head>
-<body>
-
-    <div id="container">
-        <h1>Japanese Mega-Trainer</h1>
-        <div id="answer"></div>
-        <div id="letter">?</div>
-        
-        <button id="generate">Start / Next</button>
-        <button id="toggle-settings">Settings / Filter</button>
-    </div>
-
-    <div id="settings-panel">
-        <div style="display: flex; gap: 10px;">
-            <button onclick="toggleAll(true)" style="font-size: 0.9em;">Select All</button>
-            <button onclick="toggleAll(false)" style="font-size: 0.9em;">Deselect All</button>
-        </div>
-        
-        <div class="section-title">Hiragana (Basic)</div>
-        <div id="h-basic" class="checkbox-grid"></div>
-        
-        <div class="section-title">Hiragana (Dakuon/Voiced)</div>
-        <div id="h-daku" class="checkbox-grid"></div>
-
-        <div class="section-title">Katakana (Basic)</div>
-        <div id="k-basic" class="checkbox-grid"></div>
-
-        <div class="section-title">Katakana (Dakuon/Voiced)</div>
-        <div id="k-daku" class="checkbox-grid"></div>
-    </div>
-
-    <footer>
-        <p>&copy; 2026. Licensed under <strong>GNU General Public License v3.0</strong>.</p>
-        <p>This program is free software: you can redistribute it and/or modify it under the terms of the GPL v3.0.</p>
-    </footer>
-
-    <script>
-        // DATA ARRAYS
-        const basicR = ['a','i','u','e','o','ka','ki','ku','ke','ko','sa','shi','su','se','so','ta','chi','tsu','te','to','na','ni','nu','ne','no','ha','hi','fu','he','ho','ma','mi','mu','me','mo','ya','yu','yo','ra','ri','ru','re','ro','wa','wo','n'];
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kana Day · Japanese practice</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#192e4d;--blue:#304fba;--line:#dce2ed;--muted:#556782}
+body{margin:0;background:#f5f6fa;color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main,dialog{width:min(94%,540px);margin:auto}
+main{padding:24px 4px}
+header,.row,nav,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:24px}
+h1{font-size:23px;letter-spacing:-1px;margin:0;display:flex;align-items:center;gap:9px}
+.logo{background:var(--blue);color:white;border-radius:12px;width:39px;text-align:center;line-height:39px}
+button{font:inherit;font-weight:600;font-size:14px;color:inherit;cursor:pointer;border:1px solid var(--line);background:white;border-radius:13px;min-height:44px;padding:8px 13px;touch-action:manipulation}
+button:hover{filter:brightness(.96)}
+button:active{transform:scale(.98)}
+nav{background:#e7ebf3;padding:4px;border-radius:15px;gap:0}
+nav button{flex:1;border:none;background:none;padding:5px;color:var(--muted)}
+nav [aria-pressed=true]{background:white;color:var(--blue);box-shadow:0 2px 6px #21346114}
+#status,small,footer,p{color:var(--muted);font-size:14px}
+#status{margin:21px 1px 9px;font-weight:600}
+.track{height:6px;border-radius:9px;background:#dfe5f2;overflow:hidden}
+#bar{background:#5074d3;height:100%;transition:width .2s}
+article{position:relative;overflow:hidden;background:linear-gradient(#e4eeff,#fff8ea 85%);border-radius:26px;margin:18px 0;box-shadow:0 5px 18px #2134610c;border:1px solid #d8e1f1;text-align:center;height:350px;height:clamp(290px,46svh,410px);display:grid;place-items:center;isolation:isolate}
+article>svg{position:absolute;width:100%;bottom:-1px;z-index:-1}
+#tag{position:absolute;top:19px;font-size:12px;letter-spacing:1.6px;font-weight:700;text-transform:uppercase;color:#486088}
+#glyph{font-size:115px;font:500 clamp(104px,18svh,156px)/1.15 "Hiragino Sans","Yu Gothic",sans-serif}
+#glyph.word{font-size:clamp(48px,14vw,76px)}
+#glyph.done{font:bold 28px system-ui}
+#answer{font-size:25px;font-weight:700;min-height:38px;color:#243f93}
+#hint{margin:0 0 15px;text-align:center;min-height:21px}
+.actions button{flex:1;min-height:62px;font-size:17px;border:none}
+.primary{background:var(--blue);color:white}
+.red{background:#ffe1df;color:#972e30}
+.gold{background:#ffedc6;color:#825005}
+.green{background:#caf1e4;color:#11614d}
+.grey{background:#edf0f6}
+footer{text-align:center;margin-top:24px;font-size:12px}
+a{color:inherit}
+dialog{border:none;padding:20px;border-radius:20px;color:inherit;max-height:88svh}
+dialog::backdrop{background:#11213e66}
+h2{font-size:20px;margin:0}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.grid button{padding:3px;font-size:20px;border:2px solid transparent}
+.grid button[aria-pressed=false]{opacity:.55;text-decoration:line-through;background:white;border:1px dashed #93a2ba}
+.legend{display:flex;gap:4px;flex-wrap:wrap;font-size:12px;margin:12px 0}
+.legend span{padding:5px;border-radius:6px}
+.group{margin:16px 0 6px;font-size:14px}
+.top{position:sticky;top:-20px;background:white;z-index:1;padding:10px 0}
+[hidden]{display:none!important}
+@media(max-width:390px){header{margin-bottom:12px}main{padding-top:12px}button{padding:6px 9px}nav button{font-size:13px}.actions button{font-size:15px}}
+</style>
+<main>
+<header><h1><span class="logo" lang="ja">あ</span>Kana Day</h1><button id="settings">Progress &amp; filters</button></header>
+<nav aria-label="Practice mode"><button>Daily</button><button>Lookalikes</button><button>Words</button><button>Speed</button></nav>
+<div id="status" class="row"><span id="count"></span><span id="score"></span></div>
+<div class="track"><div id="bar"></div></div>
+<article aria-live="polite">
+<svg viewBox="0 0 540 128" aria-hidden="true">
+<circle cx="410" cy="62" r="42" fill="#ff9978"/>
+<path fill="#fffcf3" d="M350 47h116q-4-8-23-7-11-14-30-2-10-6-23 4zM35 30h104q-2-4-20-5-16-16-33-2-13-5-25 4z"/>
+<path fill="#b5c9e7" d="M0 91L92 60 148 79 225 66 312 90 409 77 540 55V130H0"/>
+<path fill="#829fcc" d="M0 110Q80 94 155 39L180 39Q247 96 356 109V130H0"/>
+<path fill="#fffdf7" d="M111 68L155 39H180L220 68 188 57 194 66 171 53 153 65 155 56 130 68 139 58Z"/>
+<path fill="#6286bd" d="M540 62Q487 63 444 85T313 105L245 120H540"/>
+<path fill="#abc8e6" d="M0 111H540V130H0"/>
+<path fill="#355c96" d="M0 72Q61 78 99 97T231 130H0M540 82Q491 86 457 103T320 130H540"/>
+<path stroke="#ffedd4" stroke-width="2" d="M277 115h84m-113 5h63m1 4h22"/>
+<path fill="none" stroke="#375582" stroke-width="2" stroke-linecap="round" d="M65 51q5-1 8 3 2-5 8-6m1-9q4 0 6 3 2-4 6-5"/>
+</svg>
+<div id="tag"></div><div><div id="glyph" lang="ja"></div><div id="answer"></div></div>
+</article>
+<p id="hint"></p>
+<div class="actions" id="buttons"></div>
+<footer>Saved on this device · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL v3.0</a> · © 2026</footer>
+</main>
+<dialog id="panel">
+<div class="top row"><h2>Progress &amp; filters</h2><button class="primary" id="close">Done</button></div>
+<p id="summary"></p>
+<div class="legend"><span class="grey">New</span><span class="red">Forgot</span><span class="gold">Learning</span><span class="green">Mastered</span></div>
+<p>Tap a kana to include or exclude it. Three instant recalls on separate review days earn green. Changing filters restarts the round.</p>
+<div class="row"><button id="all">Select all</button><button id="none">Deselect all</button></div>
+<div id="groups"></div>
+</dialog>
+<script>
+const basicR = ['a','i','u','e','o','ka','ki','ku','ke','ko','sa','shi','su','se','so','ta','chi','tsu','te','to','na','ni','nu','ne','no','ha','hi','fu','he','ho','ma','mi','mu','me','mo','ya','yu','yo','ra','ri','ru','re','ro','wa','wo','n'];
         const hBasic = ['あ','い','う','え','お','か','き','く','け','こ','さ','し','す','せ','そ','た','ち','つ','て','と','な','に','ぬ','ね','の','は','ひ','ふ','へ','ほ','ま','み','む','め','も','や','ゆ','よ','ら','り','る','れ','ろ','わ','を','ん'];
-        const kBasic = ['ア','イ','ウ','エ','オ','カ','キ','ク','ケ','コ','サ','シ','ス','セ','ソ','タ','ち','ツ','テ','ト','ナ','ニ','ヌ','ネ','ノ','ハ','ヒ','フ','ヘ','ホ','マ','ミ','ム','メ','モ','ヤ','ユ','ヨ','ラ','リ','ル','レ','ロ','わ','を','ン'];
+        const kBasic = ['ア','イ','ウ','エ','オ','カ','キ','ク','ケ','コ','サ','シ','ス','セ','ソ','タ','チ','ツ','テ','ト','ナ','ニ','ヌ','ネ','ノ','ハ','ヒ','フ','ヘ','ホ','マ','ミ','ム','メ','モ','ヤ','ユ','ヨ','ラ','リ','ル','レ','ロ','ワ','ヲ','ン'];
         
         const dakuR = ['ga','gi','gu','ge','go','za','ji','zu','ze','zo','da','ji','zu','de','do','ba','bi','bu','be','bo','pa','pi','pu','pe','po'];
         const hDaku = ['が','ぎ','ぐ','げ','ご','ざ','じ','ず','ぜ','ぞ','だ','ぢ','づ','で','ど','ば','び','ぶ','べ','ぼ','ぱ','ぴ','ぷ','ぺ','ぽ'];
@@ -180,81 +96,317 @@
         // MASTER COLLECTION
         const masterChar = [...hBasic, ...hDaku, ...kBasic, ...kDaku];
         const masterRoma = [...basicR, ...dakuR, ...basicR, ...dakuR];
+const $ = id => document.getElementById(id)
+const tabs = [...document.querySelectorAll('nav button')]
+const colours = ['red','gold','green']
+const labels = ['Forgot','Slow','Instant']
+const day = 86400000
+const index = c => masterChar.indexOf(c)
+function read(key, fallback){
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback }
+}
+function save(key,value){
+    try { localStorage.setItem(key, JSON.stringify(value)) }
+    catch { document.querySelector('footer').textContent='Storage unavailable. Progress only lasts this visit.' }
+}
+const filters = read('megaTrainerSettings',[])
+const enabled = masterChar.map((c,i)=>filters[i] ?? true)
+const stats = read('kanaDay.v1',{})
+const pairs = ['ぬめ','われ','ねれ','はほ','るろ','あお','きさ','しつ','そろ','ちさ','たな','いり','うつ','シツ','ソン','クケ','ワウ','ヌス','フラ','マム','コユ','ナメ','チテ','オホ','リル','ロコ','ジヅ','ゾン','ぱば','ポボ'].filter(p=>[...p].every(c=>index(c)>=0))
+const words = Object.fromEntries(`いぬ dog
+ねこ cat
+すし sushi
+みず water
+あめ rain
+うみ sea
+いえ house
+あお blue
+えき station
+かさ umbrella
+ここ here
+くつ shoes
+はな flower
+なつ summer
+やま mountain
+ふゆ winter
+そら sky
+かぜ wind
+とり bird
+め eye
+ぬの cloth
+ほん book
+にほん Japan
+くるま car
+さかな fish
+たまご egg
+ごはん rice
+りんご apple
+おかね money
+わたし I
+ともだち friend
+テレビ television
+カメラ camera
+ホテル hotel
+バス bus
+ネコ cat
+パン bread
+アイス ice cream
+トマト tomato
+ミルク milk
+レモン lemon
+ペン pen
+パンダ panda
+ピザ pizza
+タクシー taxi
+ラジオ radio
+マスク mask
+スマホ smartphone
+アニメ animation
+メロン melon
+テスト test`.split('\n').map(line=>[line.split(' ')[0],line.slice(line.indexOf(' ')+1)]))
+function roma(s){
+    return [...s].map((c,i)=>c==='ー'?'ー':c==='ん'&&/^[aiueoy]/.test(masterRoma[index(s[i+1])]||'')?"n'":masterRoma[index(c)]).join('').replace('iー','ī')
+}
 
-        let currentIndex = -1;
-        let showingAnswer = false;
-
-        const letterDiv = document.getElementById('letter');
-        const answerDiv = document.getElementById('answer');
-        const generateBtn = document.getElementById('generate');
-
-        // INITIALIZE SETTINGS
-        function renderSettings() {
-            const saved = JSON.parse(localStorage.getItem('megaTrainerSettings')) || new Array(masterChar.length).fill(true);
-            
-            const fillGrid = (containerId, startIndex, count, list) => {
-                const container = document.getElementById(containerId);
-                for(let i=0; i<count; i++) {
-                    const globalIdx = startIndex + i;
-                    const div = document.createElement('div');
-                    div.className = 'check-item';
-                    const checked = saved[globalIdx] ? 'checked' : '';
-                    div.innerHTML = `<input type="checkbox" id="m-${globalIdx}" ${checked} onchange="saveSettings()"> <label for="m-${globalIdx}">${list[i]}</label>`;
-                    container.appendChild(div);
-                }
-            };
-
-            fillGrid('h-basic', 0, 46, hBasic);
-            fillGrid('h-daku', 46, 25, hDaku);
-            fillGrid('k-basic', 71, 46, kBasic);
-            fillGrid('k-daku', 117, 25, kDaku);
-        }
-
-        function saveSettings() {
-            const checks = document.querySelectorAll('#settings-panel input[type="checkbox"]');
-            const data = Array.from(checks).sort((a,b) => a.id.split('-')[1] - b.id.split('-')[1]).map(c => c.checked);
-            localStorage.setItem('megaTrainerSettings', JSON.stringify(data));
-        }
-
-        function toggleAll(state) {
-            document.querySelectorAll('#settings-panel input').forEach(c => c.checked = state);
-            saveSettings();
-        }
-
-        document.getElementById('toggle-settings').addEventListener('click', () => {
-            const panel = document.getElementById('settings-panel');
-            panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
-            if (panel.style.display === 'block') {
-                panel.scrollIntoView({ behavior: 'smooth' });
+function shuffle(a){
+    for(let i=a.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1))
+        ;[a[i],a[j]]=[a[j],a[i]]
+    }
+    return a
+}
+const allowed = s => [...s].every(c=>c==='ー'||enabled[index(c)])
+const due = s => (stats[s]?.due||0)<=Date.now()
+function batch(pool){
+    const ordered = shuffle(pool.slice()).sort((a,b)=>(stats[a]?.due||Infinity)-(stats[b]?.due||Infinity))
+    const review = ordered.filter(s=>stats[s]&&due(s))
+    const fresh = ordered.filter(s=>!stats[s]).slice(0,6)
+    const cards = review.slice(0,10)
+    cards.push(...fresh.slice(0,12-cards.length))
+    if(cards.length<6) cards.push(...ordered.filter(s=>!cards.includes(s)&&stats[s]).slice(0,6-cards.length))
+    return shuffle(cards)
+}
+let selectedPairs=[]
+let mode=0, deck, queue, retries, current, previous, pair, total, fast, started, elapsed, timer, remaining, active, paused, revealed, misses
+function actions(items){
+    $('buttons').replaceChildren(...items.map(([label,style,fn])=>{
+        const b=document.createElement('button')
+        b.textContent=label
+        b.className=style
+        b.onclick=fn
+        return b
+    }))
+}
+function progress(){
+    $('count').textContent=mode===3?Math.ceil(remaining/1000)+'s left':total+' / 20 reviewed'
+    $('score').textContent=fast+' instant'
+    $('bar').style.width=(mode===3?100-remaining/600:total*5)+'%'
+}
+function reset(nextMode,go=false){
+    clearInterval(timer)
+    mode=nextMode
+    tabs.forEach((t,i)=>t.setAttribute('aria-pressed',mode===i))
+    total=fast=0
+    remaining=60000
+    active=paused=revealed=false
+    previous=current=null
+    queue=[]
+    retries=[]
+    misses=new Set()
+    const pool=masterChar.filter(allowed)
+    if(mode===1){
+        const choices=shuffle(pairs.filter(allowed)).sort((a,b)=>[...b].filter(due).length-[...a].filter(due).length)
+        selectedPairs=choices.slice(0,3)
+        pair=choices[0]
+        deck=[...new Set(choices.slice(0,3).join(''))]
+    } else if(mode===2) deck=batch(Object.keys(words).filter(allowed))
+    else deck=mode===3?pool:batch(pool)
+    progress()
+    $('answer').textContent=''
+    $('glyph').className='done'
+    if(!deck.length){
+        $('tag').textContent='Filters'
+        $('glyph').textContent='No matching cards'
+        $('hint').textContent=['Select at least one kana.','Enable a pair such as シ and ツ.','Enable all the kana in a word such as ねこ.','Select at least one kana.'][mode]
+        actions([['Change filters','primary',openPanel]])
+        return
+    }
+    if(go) return begin()
+    $('tag').textContent=['Daily practice','Spot the difference','Word practice','60 seconds'][mode]
+    $('glyph').className=mode===1||mode===2?'word':''
+    $('glyph').textContent=mode===1?[...pair].join('  '):deck[0]
+    $('hint').textContent=['20 cards · Recall the sound before revealing it.','Read one kana at a time, then compare the pair.','Read the whole word, then check its meaning.','See how many you can recall in a minute.'][mode]
+    actions([[['Start practice','Start drill','Start reading','Start timer'][mode],'primary',begin]])
+}
+function begin(){
+    active=true
+    const preview=$('glyph').textContent
+    shuffle(deck)
+    if(deck.length>1&&deck.includes(preview)) queue=shuffle(deck.filter(c=>c!==preview)).concat(preview)
+    card()
+    if(mode===3) timer=setInterval(()=>{if(!paused)tick()},100)
+}
+function tick(){
+    const now=performance.now()
+    remaining=Math.max(0,remaining-(now-lastTick))
+    lastTick=now
+    progress()
+    if(!remaining)finish()
+}
+let lastTick
+function card(){
+    if(!total) lastTick=performance.now()
+    if(!queue.length){
+        queue=shuffle(deck.filter(c=>!retries.some(r=>r.key===c)))
+        if(!queue.length) queue=shuffle(deck.slice())
+    }
+    const retry=retries.findIndex(r=>r.at<=total&&r.key!==previous)
+    if(retry>=0){
+        current=retries.splice(retry,1)[0].key
+        queue=queue.filter(c=>c!==current)
+    }
+    else {
+        if(queue[0]===previous&&deck.length>1){
+            if(queue.length===1){
+                const candidates=deck.filter(c=>c!==previous)
+                candidates.sort((a,b)=>retries.findIndex(r=>r.key===a)-retries.findIndex(r=>r.key===b))
+                queue.push(candidates[0])
             }
-        });
-
-        // GENERATOR LOGIC
-        generateBtn.addEventListener('click', function() {
-            if (!showingAnswer && currentIndex !== -1) {
-                answerDiv.innerHTML = masterRoma[currentIndex];
-                generateBtn.innerHTML = "Next Character";
-                showingAnswer = true;
-            } else {
-                const activeIndices = [];
-                document.querySelectorAll('#settings-panel input').forEach(c => {
-                    if(c.checked) activeIndices.push(parseInt(c.id.split('-')[1]));
-                });
-
-                if (activeIndices.length === 0) {
-                    alert("Select at least one character in settings!");
-                    return;
-                }
-
-                currentIndex = activeIndices[Math.floor(Math.random() * activeIndices.length)];
-                letterDiv.innerHTML = masterChar[currentIndex];
-                answerDiv.innerHTML = ""; 
-                generateBtn.innerHTML = "Show Answer";
-                showingAnswer = false;
-            }
-        });
-
-        renderSettings();
-    </script>
-</body>
+            ;[queue[0],queue[1]]=[queue[1],queue[0]]
+        }
+        current=queue.shift()
+    }
+    previous=current
+    revealed=false
+    $('tag').textContent=mode===2?'Read aloud':index(current)<71?'Hiragana':'Katakana'
+    $('glyph').className=mode===2?'word':''
+    $('glyph').textContent=current
+    $('answer').textContent=''
+    $('hint').textContent='Say the reading, then tap to check.'
+    actions([['Show answer','primary',reveal]])
+    started=performance.now()
+}
+function reveal(){
+    elapsed=performance.now()-started
+    revealed=true
+    $('answer').textContent=roma(current)
+    const other=mode===1?[...selectedPairs.find(p=>p.includes(current))].find(c=>c!==current):null
+    const extra=other?'Compare with '+other+' ('+roma(other)+')':words[current]||'How did you do?'
+    $('hint').textContent=(elapsed/1000).toFixed(1)+'s · '+extra
+    actions(labels.map((l,i)=>[l,colours[i],()=>grade(i)]))
+}
+function grade(g){
+    if(!active||!revealed||paused)return
+    if(mode===3){tick();if(!active)return}
+    total++
+    if(g===2)fast++
+    else misses.add(current)
+    const s=stats[current]||{level:0,n:0}
+    s.n++
+    s.ms=Math.round(elapsed)
+    s.grade=g
+    if(g<2){
+        s.level=0
+        s.due=Date.now()+(g?600000:0)
+    } else if(!s.level||due(current)){
+        s.level=Math.min(6,s.level+1)
+        s.due=Date.now()+day*[0,1,3,7,14,30,60][s.level]
+    }
+    stats[current]=s
+    save('kanaDay.v1',stats)
+    retries=retries.filter(r=>r.key!==current)
+    if(g<2&&deck.length>1){
+        retries.push({key:current,at:total+Math.min(deck.length-1,g?5:2)})
+        queue=queue.filter(c=>c!==current)
+    }
+    progress()
+    if(total>=20&&mode!==3)finish()
+    else card()
+}
+function finish(){
+    clearInterval(timer)
+    active=false
+    $('tag').textContent='Round complete'
+    $('glyph').className='done'
+    $('glyph').textContent=fast+' of '+total+' instant'
+    $('answer').textContent=''
+    $('hint').textContent=misses.size?'Worth revisiting · '+[...misses].slice(0,6).join('  '):total?'Every card felt instant.':'Try again when ready.'
+    const options=[['Another round','primary',()=>reset(mode,true)]]
+    if(misses.size)options.unshift(['Retry tricky ones','grey',()=>{const cards=[...misses];reset(mode);deck=cards;begin()}])
+    actions(options)
+}
+document.addEventListener('keydown',event=>{
+    if(!active||paused||event.repeat||event.altKey||event.ctrlKey||event.metaKey)return
+    if(event.code==='Space'&&!revealed){
+        event.preventDefault()
+        reveal()
+    }else if(revealed&&['1','2','3'].includes(event.key)) grade(Number(event.key)-1)
+})
+let original, pauseTime
+function pause(){
+    if(!active||paused)return
+    paused=true
+    pauseTime=performance.now()
+}
+function resume(){
+    if(!paused||document.hidden||$('panel').open)return
+    started+=performance.now()-pauseTime
+    lastTick=performance.now()
+    paused=false
+}
+document.addEventListener('visibilitychange',()=>document.hidden?pause():resume())
+function colour(c){
+    const s=stats[c]
+    return !s?'grey':s.level>=3?'green':s.grade===0?'red':'gold'
+}
+function summary(){
+    $('summary').textContent=enabled.filter(Boolean).length+' selected · '+masterChar.filter(c=>colour(c)==='green').length+' / 142 mastered'
+}
+function render(){
+    summary()
+    $('groups').replaceChildren()
+    for(const [name,start,end] of [['Hiragana',0,46],['Hiragana · ゛ ゜',46,71],['Katakana',71,117],['Katakana · ゛ ゜',117,142]]){
+        const title=document.createElement('div')
+        title.className='row group'
+        title.textContent=name
+        const toggle=document.createElement('button')
+        const on=enabled.slice(start,end).every(Boolean)
+        toggle.textContent=on?'Clear group':'Select group'
+        toggle.onclick=()=>{enabled.fill(!on,start,end);render()}
+        title.append(toggle)
+        const grid=document.createElement('div')
+        grid.className='grid'
+        for(let i=start;i<end;i++){
+            const c=masterChar[i], b=document.createElement('button')
+            b.className=colour(c)
+            b.textContent=c
+            b.setAttribute('aria-pressed',enabled[i])
+            b.title=c+' · '+masterRoma[i]+' · '+(stats[c]?labels[stats[c].grade]+' · '+(stats[c].ms/1000).toFixed(1)+'s':'New')
+            b.setAttribute('aria-label',b.title)
+            b.onclick=()=>{enabled[i]=!enabled[i];render();$('summary').textContent=b.title+' · '+enabled.filter(Boolean).length+' selected'}
+            grid.append(b)
+        }
+        $('groups').append(title,grid)
+    }
+}
+function openPanel(){
+    pause()
+    original=enabled.join()
+    render()
+    $('panel').showModal()
+    $('panel').scrollTop=0
+}
+$('settings').onclick=openPanel
+$('all').onclick=()=>{enabled.fill(true);render()}
+$('none').onclick=()=>{enabled.fill(false);render()}
+$('close').onclick=()=>$('panel').close()
+$('panel').onclose=()=>{
+    if(original!==enabled.join()){
+        save('megaTrainerSettings',enabled)
+        reset(mode)
+    }else resume()
+}
+tabs.forEach((t,i)=>t.onclick=()=>{if(mode!==i)reset(i)})
+reset(0)
+</script>
 </html>
