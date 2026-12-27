@@ -52,10 +52,31 @@ h2{font-size:20px;margin:0}
 .top{position:sticky;top:-20px;background:white;z-index:1;padding:10px 0}
 [hidden]{display:none!important}
 @media(max-width:390px){header{margin-bottom:12px}main{padding-top:12px}button{padding:6px 9px}nav button{font-size:13px}.actions button{font-size:15px}}
+header{margin-bottom:12px}
+#journey{background:#192e4d;color:white;border-radius:19px;margin-bottom:12px;padding:14px 16px;font-size:13px;font-weight:650}
+#journey .track{background:#405477;margin:10px 0;height:7px}
+#rail{background:#ffbe56;height:100%;transition:width .35s}
+#route,#prize{color:#ffda91}
+#status{margin:12px 0 6px}
+nav button{font-size:clamp(11px,3.2vw,14px);padding:4px 2px}
+nav button:last-child{order:-1}
+nav button:nth-child(2){flex:1.45}
+article{margin:12px 0;height:clamp(228px,35svh,335px)}
+article>svg{max-height:32%}
+#glyph{font-size:clamp(84px,14svh,124px)}
+#hint{margin-bottom:10px;font-weight:600}
+.actions.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choices button,.actions .primary{border:1px solid #cad6eb;box-shadow:0 4px #c3d1e9;font-size:21px;min-height:53px}
+.actions .primary{font-size:17px;border-color:#304fba;box-shadow:0 4px #1d3380}
+.choices button:active{transform:translateY(3px);box-shadow:none}
+#hint.win{color:#10624d}
+#hint.miss{color:#992d35}
+@media(max-width:380px){#journey{padding:10px;font-size:12px}.choices button{min-height:46px}#hint{font-size:13px}}
 </style>
 <main>
 <header><h1><span class="logo" lang="ja">あ</span>Kana Day</h1><button id="settings">Progress &amp; filters</button></header>
-<nav aria-label="Practice mode"><button>Daily</button><button>Lookalikes</button><button>Words</button><button>Speed</button></nav>
+<section id="journey"><div class="row"><span id="route"></span><span id="prize"></span></div><div class="track"><div id="rail"></div></div><div class="row"><span id="mission"></span><span id="streak"></span></div></section>
+<nav aria-label="Practice mode"><button>Daily</button><button>Lookalikes</button><button>Words</button><button>Speed</button><button>Arcade</button></nav>
 <div id="status" class="row"><span id="count"></span><span id="score"></span></div>
 <div class="track"><div id="bar"></div></div>
 <article aria-live="polite">
@@ -79,6 +100,8 @@ h2{font-size:20px;margin:0}
 </main>
 <dialog id="panel">
 <div class="top row"><h2>Progress &amp; filters</h2><button class="primary" id="close">Done</button></div>
+<p id="records"></p>
+<p>Earn 5 XP per review and 25 extra for your tenth each day. In Arcade, correct answers build a combo. Match in 3 seconds for a speed bonus. Every 200 XP unlocks a stop.</p>
 <p id="summary"></p>
 <div class="legend"><span class="grey">New</span><span class="red">Forgot</span><span class="gold">Learning</span><span class="green">Mastered</span></div>
 <p>Tap a kana to include or exclude it. Three instant recalls on separate review days earn green. Changing filters resets unfinished rounds but keeps your ratings.</p>
@@ -189,17 +212,77 @@ function batch(pool){
 }
 let selectedPairs=[]
 let mode=0, deck, queue, retries, current, previous, pair, total, fast, started, elapsed, timer, remaining, active, paused, revealed, misses
+const trip=read('kanaDay.trip.v1',{xp:0,days:0,date:null,today:0,best:0,combo:0})
+const stops=['Tokyo','Yokohama','Hakone','Shizuoka','Nagoya','Kyoto','Osaka','Kobe','Himeji','Okayama','Hiroshima','Fukuoka']
+let run,feedback=''
+function localDay(){
+    const d=new Date()
+    return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/day
+}
+function journey(){
+    const level=Math.floor(trip.xp/200)
+    const today=localDay()
+    $('route').textContent='Lv '+(level+1)+' · '+stops[level%12]+' → '+stops[(level+1)%12]
+    $('rail').style.width=(trip.xp%200)/2+'%'
+    $('prize').textContent=(trip.xp%200)+' / 200 XP'
+    const n=today===trip.date?trip.today:0
+    $('mission').textContent=n>=10?'✓ Goal met · '+n+' reviewed':'Daily goal · '+n+' / 10'
+    $('streak').textContent='🔥 '+(today-trip.date<=1?trip.days:0)+' day streak'
+    $('records').textContent=trip.xp+' total XP · Arcade best '+trip.best+' pts · Best combo ×'+trip.combo
+}
+function reward(g){
+    const today=localDay()
+    if(today!==trip.date){
+        trip.days=trip.date===today-1?trip.days+1:1
+        trip.date=today
+        trip.today=0
+    }
+    trip.today++
+    let gain=5+(trip.today===10?25:0)
+    feedback=''
+    if(mode===4){
+        run.combo=g?run.combo+1:0
+        if(g)run.correct++
+        const points=g?100+Math.min(run.combo-1,5)*20+(g===2?50:0):0
+        run.points+=points
+        trip.combo=Math.max(trip.combo,run.combo)
+        trip.best=Math.max(trip.best,run.points)
+        gain+=g?5:0
+        feedback=(g?'✓ ':'Missed · ')+current+' = '+roma(current)+(g?' · +'+points+' pts':'')
+    }
+    const unlocked=(trip.xp%200)+gain>=200
+    trip.xp+=gain
+    run.xp+=gain
+    save('kanaDay.trip.v1',trip)
+    journey()
+    const bonus=unlocked?'Level up! ':trip.today===10?'Goal met! ':''
+    feedback+=(feedback?' · ':'')+bonus+'+'+gain+' XP'
+}
+function quiz(){
+    const right=roma(current)
+    const similar=pairs.filter(p=>p.includes(current)).flatMap(p=>[...p].map(roma))
+    const pool=[...new Set([...similar,...shuffle(deck.map(roma)),...shuffle([...new Set(masterRoma)])])]
+    const options=shuffle([right,...pool.filter(x=>x!==right).slice(0,3)])
+    actions(options.map(x=>[x,'',()=>{
+        if(!active||paused||revealed)return
+        elapsed=performance.now()-started
+        revealed=true
+        grade(x!==right?0:elapsed<=3000?2:1)
+    }]))
+    $('buttons').className='actions choices'
+}
 const roundKey = i => 'kanaDay.round.v1.'+i
 function checkpoint(){
     if(!active||!total)return
     save(roundKey(mode),{
         filters:enabled.join(),deck,queue,retries,current,selectedPairs,
-        total,fast,remaining,misses:[...misses]
+        total,fast,remaining,run,misses:[...misses]
     })
 }
 function offerResume(){
     const r=read(roundKey(mode),null)
     if(!r||r.filters!==enabled.join()||!r.deck?.includes(r.current))return false
+    run=r.run||run
     total=r.total
     fast=r.fast
     remaining=r.remaining
@@ -241,6 +324,7 @@ $('listen').onclick=()=>{
     synth.speak(sound)
 }
 function actions(items){
+    $('buttons').className='actions'
     $('buttons').replaceChildren(...items.map(([label,style,fn])=>{
         const b=document.createElement('button')
         b.textContent=label
@@ -250,6 +334,12 @@ function actions(items){
     }))
 }
 function progress(){
+    if(mode===4){
+        $('count').textContent=total+' / 10 · '+run.points+' pts'
+        $('score').textContent=run.combo?'Combo ×'+run.combo:'Best '+trip.best
+        $('bar').style.width=total*10+'%'
+        return
+    }
     $('count').textContent=mode===3?Math.ceil(remaining/1000)+'s left':total+' / 20 reviewed'
     $('score').textContent=fast+' instant'
     $('bar').style.width=(mode===3?100-remaining/600:total*5)+'%'
@@ -258,6 +348,10 @@ function reset(nextMode,go=false){
     clearInterval(timer)
     stopSpeech()
     mode=nextMode
+    feedback=''
+    run={points:0,combo:0,correct:0,xp:0}
+    journey()
+    $('hint').className=''
     save('kanaDay.lastMode',mode)
     if(go)save(roundKey(mode),null)
     tabs.forEach((t,i)=>t.setAttribute('aria-pressed',mode===i))
@@ -282,12 +376,21 @@ function reset(nextMode,go=false){
     if(!deck.length){
         $('tag').textContent='Filters'
         $('glyph').textContent='No matching cards'
-        $('hint').textContent=['Select at least one kana.','Enable a pair such as シ and ツ.','Enable all the kana in a word such as ねこ.','Select at least one kana.'][mode]
+        $('hint').textContent=['Select at least one kana.','Enable a pair such as シ and ツ.','Enable all the kana in a word such as ねこ.','Select at least one kana.','Select at least one kana.'][mode]
         actions([['Change filters','primary',openPanel]])
         return
     }
     if(go) return begin()
     if(offerResume())return
+    if(mode===4){
+        $('tag').textContent='Arcade · 10 questions'
+        $('glyph').className=''
+        $('glyph').textContent=deck[0]
+        $('answer').textContent='★  ★  ★'
+        $('hint').textContent='Pick the reading. Get 10 right for three stars.'
+        actions([['Play Arcade','primary',begin]])
+        return
+    }
     $('tag').textContent=['Daily practice','Spot the difference','Word practice','60 seconds'][mode]
     $('glyph').className=mode===1||mode===2?'word':''
     $('glyph').textContent=mode===1?[...pair].join('  '):deck[0]
@@ -344,7 +447,13 @@ function showCard(){
     $('glyph').textContent=current
     $('answer').textContent=''
     $('hint').textContent='Say the reading, then tap to check.'
-    actions([['Show answer','primary',reveal]])
+    if(mode===4){
+        $('hint').textContent=feedback||'Tap the correct reading.'
+        quiz()
+    }else{
+        if(feedback)$('hint').textContent=feedback+' · Say the reading, then check.'
+        actions([['Show answer','primary',reveal]])
+    }
     started=performance.now()
 }
 function reveal(){
@@ -361,6 +470,8 @@ function grade(g){
     if(!active||!revealed||paused)return
     if(mode===3){tick();if(!active)return}
     total++
+    reward(g)
+    $('hint').className=g?'win':'miss'
     if(g===2)fast++
     else misses.add(current)
     const s=stats[current]||{level:0,n:0}
@@ -382,7 +493,7 @@ function grade(g){
         queue=queue.filter(c=>c!==current)
     }
     progress()
-    if(total>=20&&mode!==3)finish()
+    if(total>=(mode===4?10:20)&&mode!==3)finish()
     else card()
 }
 function finish(){
@@ -395,6 +506,13 @@ function finish(){
     $('glyph').textContent=fast+' of '+total+' instant'
     $('answer').textContent=''
     $('hint').textContent=misses.size?'Worth revisiting · '+[...misses].slice(0,6).join('  '):total?'Every card felt instant.':'Try again when ready.'
+    $('tag').textContent='Round complete · +'+run.xp+' XP'
+    if(mode===4){
+        const stars=run.correct===10?3:run.correct>=8?2:run.correct>=5?1:0
+        $('glyph').textContent=run.correct+' / 10 correct'
+        $('answer').textContent='★'.repeat(stars)+'☆'.repeat(3-stars)+' · '+run.points+' pts'
+        $('hint').textContent=feedback
+    }
     const options=[['Another round','primary',()=>reset(mode,true)]]
     if(misses.size)options.unshift(['Retry tricky ones','grey',()=>{const cards=[...misses];save(roundKey(mode),null);reset(mode);deck=cards
         if(mode===1)selectedPairs=pairs.filter(allowed)
@@ -403,6 +521,10 @@ function finish(){
 }
 document.addEventListener('keydown',event=>{
     if(!active||paused||event.repeat||event.altKey||event.ctrlKey||event.metaKey)return
+    if(mode===4){
+        if(['1','2','3','4'].includes(event.key))$('buttons').children[Number(event.key)-1].click()
+        return
+    }
     if(event.code==='Space'&&!revealed){
         event.preventDefault()
         reveal()
@@ -476,7 +598,7 @@ $('panel').onclose=()=>{
     }else resume()
 }
 tabs.forEach((t,i)=>t.onclick=()=>{if(mode!==i)reset(i)})
-const lastMode=read('kanaDay.lastMode',0)
-reset([0,1,2,3].includes(lastMode)?lastMode:0)
+const lastMode=read('kanaDay.lastMode',4)
+reset([0,1,2,3,4].includes(lastMode)&&read(roundKey(lastMode),null)?lastMode:4)
 </script>
 </html>
