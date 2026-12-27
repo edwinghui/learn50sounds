@@ -72,13 +72,35 @@ article>svg{max-height:32%}
 #hint.win{color:#10624d}
 #hint.miss{color:#992d35}
 @media(max-width:380px){#journey{padding:10px;font-size:12px}.choices button{min-height:46px}#hint{font-size:13px}}
+body.night{background:#0e1124;color:#fff3de}
+.night #journey,.night article,.night #barWrap{display:none}
+.night header{margin-bottom:12px}
+.night .logo{background:#c9ff63;color:#151934}
+.night nav,.night #settings{background:#202841;border-color:#384566;color:#f3f2ff}
+.night nav button,.night footer{color:#b6c2dc}
+.night nav [aria-pressed=true],.night .primary{background:#ccff68;color:#172435;border-color:#cbff68;box-shadow:0 4px #6b9845}
+.night #status{color:#fff;font-size:14px;margin:14px 0 10px}
+.night #score{color:#ff758c;letter-spacing:2px;font-size:19px}
+.night .choices button{color:#fbfbff;background:#273350;border-color:#4c6189;box-shadow:0 4px #111626;font:bold 24px monospace}
+.night .choices button:disabled{opacity:.4;text-decoration:line-through}
+.night #hint{color:#d7defb;margin:12px auto}
+.night #hint.win{color:#ccff68}
+.night #hint.miss{color:#ff98a2}
+.night .grey{color:#192e4d}
+#arena{position:relative;border-radius:19px;overflow:hidden;border:2px solid #394460;background:#202042}
+#scene{display:block;width:100%;height:clamp(264px,45svh,425px);image-rendering:pixelated}
+#banner{position:absolute;top:7%;width:100%;text-align:center;font:900 clamp(25px,7vw,38px)/1.1 system-ui;text-shadow:0 4px #472556;color:#d1ff70;letter-spacing:-1px;white-space:pre-line}
+#hold{position:absolute;right:9px;top:9px;background:#10182edb;color:white;border-color:#55647a;font-size:16px}
+#rune{position:absolute;transform:translate(-50%,-100%);color:#121730;background:#fff6da;border:3px solid #19162d;border-radius:10px;padding:2px 8px;line-height:1.16;font-weight:800;box-shadow:0 4px #0005}
+@media(max-height:730px){.night main{padding-top:8px}.night #scene{height:38svh}.night #status{margin:6px 0}}
 </style>
 <main>
 <header><h1><span class="logo" lang="ja">あ</span>Kana Day</h1><button id="settings">Progress &amp; filters</button></header>
 <section id="journey"><div class="row"><span id="route"></span><span id="prize"></span></div><div class="track"><div id="rail"></div></div><div class="row"><span id="mission"></span><span id="streak"></span></div></section>
-<nav aria-label="Practice mode"><button>Daily</button><button>Lookalikes</button><button>Words</button><button>Speed</button><button>Arcade</button></nav>
+<nav aria-label="Practice mode"><button>Daily</button><button>Lookalikes</button><button>Words</button><button>Speed</button><button>Zombies</button></nav>
 <div id="status" class="row"><span id="count"></span><span id="score"></span></div>
-<div class="track"><div id="bar"></div></div>
+<div id="barWrap" class="track"><div id="bar"></div></div>
+<section id="arena" hidden><canvas id="scene" width="240" height="190"></canvas><div id="banner"></div><span id="rune" lang="ja" hidden></span><button id="hold" aria-label="Pause or resume" hidden>Ⅱ</button></section>
 <article aria-live="polite">
 <svg viewBox="0 0 540 128" aria-hidden="true">
 <circle cx="410" cy="62" r="42" fill="#ff9978"/>
@@ -101,7 +123,7 @@ article>svg{max-height:32%}
 <dialog id="panel">
 <div class="top row"><h2>Progress &amp; filters</h2><button class="primary" id="close">Done</button></div>
 <p id="records"></p>
-<p>Earn 5 XP per review and 25 extra for your tenth each day. In Arcade, correct answers build a combo. Match in 3 seconds for a speed bonus. Every 200 XP unlocks a stop.</p>
+<p>Earn 5 XP per review and 25 extra for your tenth each day. In Zombies, correct answers build a combo. Match in 3 seconds for a speed bonus. Every 200 XP unlocks a stop.</p>
 <p id="summary"></p>
 <div class="legend"><span class="grey">New</span><span class="red">Forgot</span><span class="gold">Learning</span><span class="green">Mastered</span></div>
 <p>Tap a kana to include or exclude it. Three instant recalls on separate review days earn green. Changing filters resets unfinished rounds but keeps your ratings.</p>
@@ -228,7 +250,7 @@ function journey(){
     const n=today===trip.date?trip.today:0
     $('mission').textContent=n>=10?'✓ Goal met · '+n+' reviewed':'Daily goal · '+n+' / 10'
     $('streak').textContent='🔥 '+(today-trip.date<=1?trip.days:0)+' day streak'
-    $('records').textContent=trip.xp+' total XP · Arcade best '+trip.best+' pts · Best combo ×'+trip.combo
+    $('records').textContent=trip.xp+' total XP · Survival best '+(trip.zBest||0)+' pts · Best combo ×'+trip.combo
 }
 function reward(g){
     const today=localDay()
@@ -246,9 +268,9 @@ function reward(g){
         const points=g?100+Math.min(run.combo-1,5)*20+(g===2?50:0):0
         run.points+=points
         trip.combo=Math.max(trip.combo,run.combo)
-        trip.best=Math.max(trip.best,run.points)
+        trip.zBest=Math.max(trip.zBest||0,run.points)
         gain+=g?5:0
-        feedback=(g?'✓ ':'Missed · ')+current+' = '+roma(current)+(g?' · +'+points+' pts':'')
+        feedback=(g?'✓ ':effect.hit?'Retry · ':'−1 ♥ · ')+current+' = '+roma(current)+(g?' · +'+points+' pts':'')
     }
     const unlocked=(trip.xp%200)+gain>=200
     trip.xp+=gain
@@ -258,25 +280,192 @@ function reward(g){
     const bonus=unlocked?'Level up! ':trip.today===10?'Goal met! ':''
     feedback+=(feedback?' · ':'')+bonus+'+'+gain+' XP'
 }
+const ctx=$('scene').getContext('2d')
+function box(x,y,w,h,c){
+    ctx.fillStyle=c
+    ctx.fillRect(Math.round(x),Math.round(y),Math.ceil(w),Math.ceil(h))
+}
+function poly(c,...xy){
+    ctx.fillStyle=c
+    ctx.beginPath()
+    for(let i=0;i<xy.length;i+=2)ctx.lineTo(xy[i],xy[i+1])
+    ctx.fill()
+}
+function sky(){
+    const grad=ctx.createLinearGradient(0,0,0,113)
+    grad.addColorStop(0,'#18183c')
+    grad.addColorStop(.65,'#633b85')
+    grad.addColorStop(1,'#ff816b')
+    box(0,0,240,190,grad)
+    for(let i=1;i<62;i++)box(i*73%240,i*i*13%80,1,1,'#fff7cb99')
+    for(let r=26;r>=17;r-=3){
+        ctx.fillStyle=r===17?'#ffe5ac':'#ffb18c20'
+        ctx.beginPath();ctx.arc(185,43,r,0,7);ctx.fill()
+    }
+    box(155,49,45,2,'#fdafa9aa');box(180,53,42,1,'#fdafa9aa')
+    for(let i=0;i<25;i++){
+        let h=15+i*31%35
+        box(i*10,110-h,10,h,'#422e61')
+        box(i*10+2,106-h,1,6,'#422e61')
+        for(let j=0;j<6;j++)box(i*10+3,112-h+j*5,2,2,'#f6a9b755')
+    }
+    box(0,108,240,82,'#17192d')
+    poly('#32324d',105,108,135,108,233,190,7,190)
+    for(let side=0;side<2;side++){
+        ctx.save()
+        if(side){ctx.translate(240,0);ctx.scale(-1,1)}
+        poly('#83719a',102,108,104,108,18,190,12,190)
+        for(let n=0;n<4;n++){
+            const x=n*21,y=23+n*20
+            box(x,y,25,145-y-n*9,'#171831')
+            box(x,y,25,2,'#31315b')
+            box(x+3,y-6,11,6,'#171831')
+            for(let j=0;j<4;j++)for(let k=0;k<3;k++)box(x+3+k*6,y+6+j*9,4,5,(j+k+n+side)%3?'#303455':'#e49a7c')
+            box(x+20,y+13,4,22,side?'#61decf':'#f45e97')
+            box(x+20,y+16,4,1,'#32243f')
+        }
+        for(let k=0;k<3;k++){
+            let x=34+k*27,y=66+k*13
+            box(x,y,2,82-k*24,'#121328')
+            box(x,y,13,2,'#15152a')
+            box(x+7,y+2,7,2,'#ffdead')
+            poly('#ffdd8c18',x+7,y+4,x+14,y+4,x+23,145-k*14,x-3,145-k*14)
+        }
+        ctx.restore()
+    }
+    for(let i=0;i<5;i++)box(119-i*.5,111+i*i*4,2+i,2+i*2,'#d1aa70')
+    box(0,180,240,10,'#111326')
+    for(let i=0;i<240;i+=16)poly('#ffc55b',i,180,i+8,180,i+2,189,i-6,189)
+}
+function monster(x,y,size,phase,variant){
+    ctx.save();ctx.translate(x,y);ctx.scale(size,size)
+    const ink='#10122a',skin=['#88d27e','#68d8b5','#b4c871'][variant],coat=['#894675','#3a6796','#ab523e'][variant]
+    const step=Math.sin(phase)
+    for(let i of [-1,1]){
+        const f=Math.max(0,step*i)*4
+        box(i*5-4,-15-f,8,14,ink);box(i*5-3,-14-f,6,9,'#45466c')
+        box(i*6-5,-5-f,10,5,ink);box(i*6-4,-4-f,8,2,'#68618a')
+    }
+    ctx.translate(1.4*step,-Math.abs(step)*2)
+    box(-10,-31,20,19,ink);box(-8,-29,16,15,coat)
+    box(-2,-27,4,12,'#e1c797');box(-1,-26,2,8,'#e74858')
+    for(let i of [-1,1]){
+        const h=i*step*3
+        box(i*11-4,-28+h,8,12,ink);box(i*11-3,-27+h,6,9,coat)
+        box(i*13-5,-29+h,10,8,ink);box(i*13-4,-28+h,8,6,skin)
+        for(let k=0;k<3;k++)box(i*13-4+k*3,-31+h,2,4,skin)
+    }
+    ctx.rotate(.07*step)
+    box(-12,-48,24,20,ink);box(-10,-50,19,24,ink)
+    box(-10,-46,20,16,skin);box(-8,-48,15,20,skin)
+    box(-10,-47,9,4,'#34645d');box(-6,-49,10,3,'#34645d')
+    box(3,-48,6,3,'#ff7f91');box(5,-46,2,3,'#bd495e')
+    for(let i of [-1,1]){
+        box(i*5-4,-41,8,7,ink);box(i*5-2,-40,4,4,'#ff5255');box(i*5-1,-40,2,2,'#fff698')
+    }
+    box(-5,-33,11,5,ink);box(-4,-33,3,2,'#fff2c6');box(2,-30,2,2,'#fff2c6')
+    ctx.restore()
+}
+let frame=0, lastFrame=0, effect=null, held=false
+function drawScene(now){
+    sky()
+    const p=active?run.distance:.38
+    const x=120+(active?(total%3-1)*21:0)*(1-p)+Math.sin(now/480)*2
+    const y=117+p*61
+    const size=.59+p*1.39
+    if(effect){
+        const f=(now-effect.start)/effect.duration
+        if(f<1){
+            if(effect.hit){
+                for(let i=0;i<26;i++){
+                    const a=i*2.4,r=f*(20+i%6*7)
+                    box(effect.x+Math.cos(a)*r,effect.y+Math.sin(a)*r+f*f*19,4-3*f,4-3*f,['#ddff6a','#ffcc72','#82ebba'][i%3])
+                }
+                if(f<.22)poly('#fff9bb',115,190,125,190,effect.x,effect.y)
+            }else box(0,0,240,190,'rgba(235,35,66,'+(1-f)*.52+')')
+            return
+        }
+        effect=null
+        started=lastFrame=now
+        if(active)$('rune').hidden=false
+    }
+    ctx.fillStyle='#111126aa';ctx.beginPath();ctx.ellipse(x,y,18*size,4*size,0,0,7);ctx.fill()
+    monster(x,y,size,now/135,total%3)
+    $('rune').style.left=x/2.4+'%'
+    $('rune').style.top=(y-size*55)/1.9+'%'
+    $('rune').style.fontSize=(35+p*18)+'px'
+}
+function animate(now){
+    if(active&&!paused&&!effect){
+        run.distance+=Math.max(0,now-lastFrame)/Math.max(3100,8500-650*Math.floor(total/5))
+        if(run.distance>=1)resolveShot(false)
+    }
+    lastFrame=now
+    if(!paused)drawScene(now)
+    if(active||effect)frame=requestAnimationFrame(animate)
+}
+function setHold(){
+    if(held){
+        held=false
+        resume()
+        $('hold').textContent='Ⅱ'
+        $('banner').textContent=''
+    }else{
+        pause()
+        held=true
+        $('hold').textContent='▶'
+        $('banner').textContent='Paused'
+    }
+}
+$('hold').onclick=setHold
+function resolveShot(hit){
+    const now=performance.now()
+    const p=run.distance
+    effect={hit,start:now,duration:hit?400:950,x:120+(total%3-1)*21*(1-p),y:117+p*61-(.59+p*1.39)*32}
+    $('rune').hidden=true
+    if(hit)run.kills++
+    else run.hp--
+    elapsed=now-started+run.spent
+    revealed=true
+    const result=!hit||run.wrong.length?0:elapsed<=3000?2:1
+    run.distance=run.spent=0
+    run.wrong=[]
+    grade(result)
+}
 function quiz(){
+    $('rune').textContent=current
+    $('rune').hidden=!!effect
+    $('hold').hidden=false
+    $('banner').textContent=''
     const right=roma(current)
     const similar=pairs.filter(p=>p.includes(current)).flatMap(p=>[...p].map(roma))
     const pool=[...new Set([...similar,...shuffle(deck.map(roma)),...shuffle([...new Set(masterRoma)])])]
-    const options=shuffle([right,...pool.filter(x=>x!==right).slice(0,3)])
-    actions(options.map(x=>[x,'',()=>{
-        if(!active||paused||revealed)return
-        elapsed=performance.now()-started
-        revealed=true
-        grade(x!==right?0:elapsed<=3000?2:1)
+    const options=shuffle([right,...run.wrong,...pool.filter(x=>x!==right&&!run.wrong.includes(x)).slice(0,3-run.wrong.length)])
+    actions(options.map((x,i)=>[x,'',()=>{
+        if(!active||paused||revealed||effect||run.wrong.includes(x))return
+        if(x===right)return resolveShot(true)
+        run.wrong.push(x)
+        run.distance+=.29
+        $('buttons').children[i].disabled=true
+        $('hint').textContent='Wrong reading! It lunged closer.'
+        $('hint').className='miss'
+        if(run.distance>=1)resolveShot(false)
+        else checkpoint()
     }]))
+    for(const b of $('buttons').children)b.disabled=run.wrong.includes(b.textContent)
     $('buttons').className='actions choices'
+    if(!frame){
+        drawScene(performance.now())
+        lastFrame=performance.now()
+        frame=requestAnimationFrame(animate)
+    }
 }
-const roundKey = i => 'kanaDay.round.v1.'+i
+const roundKey = i => i===4?'kanaDay.survival.v1':'kanaDay.round.v1.'+i
 function checkpoint(){
-    if(!active||!total)return
+    if(!active||(!total&&mode!==4))return
     save(roundKey(mode),{
         filters:enabled.join(),deck,queue,retries,current,selectedPairs,
-        total,fast,remaining,run,misses:[...misses]
+        total,fast,remaining,run:mode===4?{...run,spent:run.spent+(effect?0:Math.max(0,(paused?pauseTime:performance.now())-started))}:run,misses:[...misses]
     })
 }
 function offerResume(){
@@ -290,6 +479,11 @@ function offerResume(){
     $('tag').textContent=tabs[mode].textContent+' · Saved round'
     $('glyph').textContent=total+' reviewed'
     $('hint').textContent='Your next card is ready.'
+    if(mode===4){
+        $('banner').textContent='Wave '+(1+Math.floor(total/5))
+        $('hint').textContent=run.kills+' kills · '+run.points+' points saved'
+        drawScene(0)
+    }
     actions([['New round','grey',()=>reset(mode,true)],['Resume','primary',()=>{
         ;({deck,queue,retries,current,selectedPairs}=r)
         misses=new Set(r.misses)
@@ -335,9 +529,8 @@ function actions(items){
 }
 function progress(){
     if(mode===4){
-        $('count').textContent=total+' / 10 · '+run.points+' pts'
-        $('score').textContent=run.combo?'Combo ×'+run.combo:'Best '+trip.best
-        $('bar').style.width=total*10+'%'
+        $('count').textContent='Wave '+(1+Math.floor(total/5))+' · '+run.kills+' kills · '+run.points+' pts'
+        $('score').textContent='♥'.repeat(run.hp)+'♡'.repeat(3-run.hp)
         return
     }
     $('count').textContent=mode===3?Math.ceil(remaining/1000)+'s left':total+' / 20 reviewed'
@@ -347,9 +540,19 @@ function progress(){
 function reset(nextMode,go=false){
     clearInterval(timer)
     stopSpeech()
+    cancelAnimationFrame(frame)
+    frame=0
+    effect=null
+    held=false
     mode=nextMode
+    document.body.className=mode===4?'night':''
+    $('arena').hidden=mode!==4
+    $('hold').hidden=$('rune').hidden=true
+    $('hold').textContent='Ⅱ'
+    $('banner').textContent=''
+    
     feedback=''
-    run={points:0,combo:0,correct:0,xp:0}
+    run={hp:3,kills:0,wrong:[],distance:0,spent:0,points:0,combo:0,correct:0,xp:0}
     journey()
     $('hint').className=''
     save('kanaDay.lastMode',mode)
@@ -359,6 +562,7 @@ function reset(nextMode,go=false){
     remaining=60000
     active=paused=revealed=false
     previous=current=null
+    if(mode===4)drawScene(0)
     queue=[]
     retries=[]
     misses=new Set()
@@ -383,12 +587,9 @@ function reset(nextMode,go=false){
     if(go) return begin()
     if(offerResume())return
     if(mode===4){
-        $('tag').textContent='Arcade · 10 questions'
-        $('glyph').className=''
-        $('glyph').textContent=deck[0]
-        $('answer').textContent='★  ★  ★'
-        $('hint').textContent='Pick the reading. Get 10 right for three stars.'
-        actions([['Play Arcade','primary',begin]])
+        $('banner').textContent='KANA SURVIVAL'
+        $('hint').textContent='Tap the right reading before the zombie reaches you.'
+        actions([['Start survival','primary',begin]])
         return
     }
     $('tag').textContent=['Daily practice','Spot the difference','Word practice','60 seconds'][mode]
@@ -448,7 +649,7 @@ function showCard(){
     $('answer').textContent=''
     $('hint').textContent='Say the reading, then tap to check.'
     if(mode===4){
-        $('hint').textContent=feedback||'Tap the correct reading.'
+        $('hint').textContent=feedback||'Pick the reading to shoot.'
         quiz()
     }else{
         if(feedback)$('hint').textContent=feedback+' · Say the reading, then check.'
@@ -493,7 +694,7 @@ function grade(g){
         queue=queue.filter(c=>c!==current)
     }
     progress()
-    if(total>=(mode===4?10:20)&&mode!==3)finish()
+    if(mode===4?run.hp<=0:total>=20&&mode!==3)finish()
     else card()
 }
 function finish(){
@@ -508,18 +709,18 @@ function finish(){
     $('hint').textContent=misses.size?'Worth revisiting · '+[...misses].slice(0,6).join('  '):total?'Every card felt instant.':'Try again when ready.'
     $('tag').textContent='Round complete · +'+run.xp+' XP'
     if(mode===4){
-        const stars=run.correct===10?3:run.correct>=8?2:run.correct>=5?1:0
-        $('glyph').textContent=run.correct+' / 10 correct'
-        $('answer').textContent='★'.repeat(stars)+'☆'.repeat(3-stars)+' · '+run.points+' pts'
-        $('hint').textContent=feedback
+        $('hold').hidden=true
+        $('banner').textContent='GAME OVER'
+        $('hint').textContent=current+' = '+roma(current)+' · Best '+trip.zBest+' pts · +'+run.xp+' XP'
     }
     const options=[['Another round','primary',()=>reset(mode,true)]]
-    if(misses.size)options.unshift(['Retry tricky ones','grey',()=>{const cards=[...misses];save(roundKey(mode),null);reset(mode);deck=cards
+    if(misses.size&&mode!==4)options.unshift(['Retry tricky ones','grey',()=>{const cards=[...misses];save(roundKey(mode),null);reset(mode);deck=cards
         if(mode===1)selectedPairs=pairs.filter(allowed)
         begin()}])
     actions(options)
 }
 document.addEventListener('keydown',event=>{
+    if(mode===4&&active&&event.code==='KeyP'&&!$('panel').open){setHold();return}
     if(!active||paused||event.repeat||event.altKey||event.ctrlKey||event.metaKey)return
     if(mode===4){
         if(['1','2','3','4'].includes(event.key))$('buttons').children[Number(event.key)-1].click()
@@ -539,7 +740,8 @@ function pause(){
     pauseTime=performance.now()
 }
 function resume(){
-    if(!paused||document.hidden||$('panel').open)return
+    if(held||!paused||document.hidden||$('panel').open)return
+    lastFrame=performance.now()
     started+=performance.now()-pauseTime
     lastTick=performance.now()
     paused=false
@@ -598,7 +800,8 @@ $('panel').onclose=()=>{
     }else resume()
 }
 tabs.forEach((t,i)=>t.onclick=()=>{if(mode!==i)reset(i)})
+
 const lastMode=read('kanaDay.lastMode',4)
-reset([0,1,2,3,4].includes(lastMode)&&read(roundKey(lastMode),null)?lastMode:4)
+reset([0,1,2,3].includes(lastMode)&&read(roundKey(lastMode),null)?lastMode:4)
 </script>
 </html>
