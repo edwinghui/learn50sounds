@@ -110,6 +110,22 @@ body.night{background:#0e1124;color:#fff3de}
 #banner{font-size:clamp(20px,6vw,30px)}
 #scene{touch-action:manipulation}
 @media(max-height:760px){.night #scene{height:35svh}.night main{padding-top:6px}.night #games{margin:6px 0}.night #hint{margin:6px 0}}
+.actions.choices{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.choices button{min-width:0;padding:6px;font-size:21px}
+#tapPulse{position:fixed;top:0;left:-100px;opacity:0;pointer-events:none}
+#controls{display:flex;gap:18px;margin:15px 0 4px}
+#controls input{accent-color:#304fba;width:18px;height:18px;vertical-align:middle}
+#audioNote{font-size:12px;text-align:center;color:#e5a853}
+#stance{width:100%;margin-top:6px;background:#ffe191;color:#222043}
+#voiceStatus{font-size:12px}
+@media(max-height:760px){.night #scene{height:32svh}.night #hint{font-size:12px}}
+#powers{display:flex;gap:8px}
+#powers button{flex:1;min-width:0;font-size:13px;margin-top:6px}
+#stance:disabled{background:#24334a;color:#b4c6dd;border-color:#43526b}
+.night #hint{min-height:2.6em;display:grid;place-items:center;margin:5px 0;line-height:1.3}
+.night #scene{height:clamp(195px,calc(100svh - 435px),400px)}
+.night .choices button{min-height:clamp(48px,7svh,62px);font-size:clamp(18px,5vw,23px)}
+@media(max-width:355px){h1{font-size:18px}.night #games{font-size:13px}.night .logo{display:none}}
 </style>
 <main>
 <header><h1><span class="logo" lang="ja">あ</span>Kana Day</h1><button id="training" hidden>Practice</button><button id="settings">Filters</button></header>
@@ -133,13 +149,15 @@ body.night{background:#0e1124;color:#fff3de}
 </svg>
 <button id="listen" hidden>Listen</button><div id="tag"></div><div><div id="glyph" lang="ja"></div><div id="answer"></div></div>
 </article>
-<button hidden id="buy"></button><p id="hint"></p>
+<div id="powers"><button hidden id="stance"></button><button hidden id="buy"></button></div><p id="hint"></p>
 <div class="actions" id="buttons"></div>
+<p hidden id="audioNote">Japanese audio unavailable · Check Filters</p>
+<label id="tapPulse" aria-hidden="true"><input id="pulse" type="checkbox" switch tabindex="-1"></label>
 <footer>Each rating saves on this device · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL v3.0</a> · © 2026</footer>
 </main>
 <dialog id="picker"><div class="top row"><h2>Choose a game</h2><button id="back">Back</button></div><div id="library"></div></dialog><dialog id="panel">
 <div class="top row"><h2>Progress &amp; filters</h2><button class="primary" id="close">Done</button></div>
-<p id="records"></p>
+<div id="controls"><label><input type="checkbox" id="audio"> Speak answers</label><label><input type="checkbox" id="buzz"> Haptics</label></div><p id="voiceStatus"></p><p id="records"></p>
 <p>Earn 5 XP per review and 25 extra for your tenth each day. In Zombies, correct answers build a combo. Match in 3 seconds for a speed bonus. Every 200 XP unlocks a stop.</p>
 <p id="summary"></p>
 <div class="legend"><span class="grey">New</span><span class="red">Forgot</span><span class="gold">Learning</span><span class="green">Mastered</span></div>
@@ -281,11 +299,11 @@ function reward(g){
     feedback=''
     if(mode>4){
         run.combo=g?run.combo+1:0
-        const pts=g?100+Math.min(run.combo-1,5)*20+(g===2?50:0):0
+        const pts=g?100+run.bonus+Math.min(run.combo-1,5)*20+(g===2?50:0):0
         run.points+=pts
         trip['best'+mode]=Math.max(trip['best'+mode]||0,run.points)
         gain+=g?5:0
-        feedback=(g?'✓ ':'Miss · ')+current+' = '+roma(current)+(g?' · +'+pts:'')
+        feedback=(run.message?run.message+' · ':g?'✓ ':'Miss · ')+current+' = '+roma(current)+(g?' · +'+pts:'')
     }
     if(mode===4){
         run.combo=g?run.combo+1:0
@@ -448,8 +466,10 @@ function resolveShot(hit){
     const p=run.distance
     effect={hit,start:now,duration:hit?400:950,x:120+(total%3-1)*21*(1-p),y:117+p*61-(.59+p*1.39)*32}
     $('rune').hidden=true
-    if(hit)run.kills++
-    else run.hp--
+    if(hit){
+        run.kills++
+        if(!run.wrong.length&&(run.combo+1)%5===0)run.hp=Math.min(3,run.hp+1)
+    }else run.hp--
     elapsed=now-started+run.spent
     revealed=true
     const result=!hit||run.wrong.length?0:elapsed<=3000?2:1
@@ -465,10 +485,12 @@ function quiz(){
     const right=roma(current)
     const similar=pairs.filter(p=>p.includes(current)).flatMap(p=>[...p].map(roma))
     const pool=[...new Set([...similar,...shuffle(deck.map(roma)),...shuffle([...new Set(masterRoma)])])]
-    const options=shuffle([right,...run.wrong,...pool.filter(x=>x!==right&&!run.wrong.includes(x)).slice(0,3-run.wrong.length)])
+    const options=shuffle([right,...run.wrong,...pool.filter(x=>x!==right&&!run.wrong.includes(x)).slice(0,5-run.wrong.length)])
     actions(options.map((x,i)=>[x,'',()=>{
         if(!active||paused||revealed||effect||run.wrong.includes(x))return
         if(x===right)return resolveShot(true)
+        vibrate(false)
+        run.lastBuzz=true
         run.wrong.push(x)
         run.distance+=.29
         $('buttons').children[i].disabled=true
@@ -487,11 +509,11 @@ function quiz(){
 }
 const games=[
  ['Zombie Survival','🧟','Shoot the approaching zombie. A miss makes it lunge.'],
- ['Space Defence','🚀','Shoot the lowest asteroid before it hits Earth.'],
- ['Ninja Run','🥷','Read the gate to jump the rooftop trap.'],
- ['Samurai Duel','⚔️','Parry before the strike. Three hits unleash a special.'],
+ ['Space Defence','🚀','Hit either asteroid. Chain 4 hits to recharge your shield.'],
+ ['Ninja Run','🥷','Jump spikes or slide under blades. Escape in the gold zone for a bonus.'],
+ ['Samurai Duel','⚔️','Guard to block a miss or switch to heavy strikes for triple damage.'],
  ['Kana Fishing','🎣','Tap the fish matching the reading. Catch 10 before dusk.'],
- ['Bomb Defusal','💣','Cut four wires in order. A mistake costs three seconds.'],
+ ['Bomb Defusal','💣','Cut six wires in order. Mistakes cost 3s.'],
  ['Tower Defence','🏯','Earn coins with readings. Buy turrets to hold the gate.'],
  ['Kana Racing','🏎️','Correct readings accelerate. Beat the rival to 1,000 m.'],
  ['Dungeon RPG','🐉','Fight through five rooms. Defeat the dragon and keep your gear.']
@@ -515,10 +537,32 @@ $('back').onclick=()=>$('picker').close()
 $('picker').onclose=()=>{if(!held)resume()}
 function initGame(){
     const gear=read('kd.gear',0)
-    Object.assign(run,{wave:1,life:4,gear,clock:mode===8?60000:22000,wire:0,coins:0,
+    Object.assign(run,{wave:1,life:4,gear,clock:mode===8?60000:30000,wire:0,coins:0,
         guns:read('kd.turrets',0),foes:[],spawn:0,shot:0,metres:0,rival:0,speed:25,
         room:1,x:0,trace:[],over:'',deckAge:0})
     if(mode===12)run.hp=5
+    extras()
+}
+function extras(){
+    const defaults={shield:mode===5,heavy:false,guard:true,bonus:0,lane:0,perfect:0,boost:0,medicine:1,net:0,storm:0}
+    for(const k in defaults)run[k]??=defaults[k]
+}
+function ability(){
+    const r=run,b=$('stance')
+    b.hidden=!active||![7,10,11,12].includes(mode)
+    if(b.hidden)return
+    b.textContent=mode===7?(r.heavy?'Heavy ×3 · Switch to guard':'Guard · Switch to heavy ×3'):
+      mode===10?'Freeze horde · 2 coins':mode===11?'Nitro · '+Math.min(3,r.boost)+'/3':'Heal +2 ♥ · '+r.medicine+' left'
+    b.disabled=paused||!!delay8||(mode===10&&(r.coins<2||r.storm>0))||(mode===11&&r.boost<3)||(mode===12&&(!r.medicine||r.hp>=5))
+}
+$('stance').onclick=()=>{
+    if(!active||paused||delay8||$('stance').disabled)return
+    if(mode===7)run.heavy=!run.heavy
+    if(mode===10){run.coins-=2;run.storm=4000}
+    if(mode===11){run.speed=130;run.boost=0;run.storm=3200}
+    if(mode===12){run.medicine--;run.hp=Math.min(5,run.hp+2)}
+    vibrate(true)
+    hud();checkpoint()
 }
 function info(){
     const r=run
@@ -533,7 +577,12 @@ function info(){
       'Room '+r.room+'/5 · Sword +'+r.gear
     ][mode-5]
 }
+let hudState=''
 function hud(){
+    const key=[mode,active,paused,!!delay8,info(),run.hp,run.points,run.guns,run.heavy,run.medicine,run.boost,run.storm>0].join('/')
+    if(key===hudState)return
+    hudState=key
+    ability()
     $('count').textContent=info()
     $('score').textContent=(mode===8||mode===9||mode===11?'':'♥'.repeat(Math.max(0,run.hp))+' ')+run.points
     if(mode===10){
@@ -544,6 +593,7 @@ function hud(){
 function cost(){return 3+run.guns*2}
 $('buy').onclick=()=>{
     if(active&&!paused&&mode===10&&run.guns<4&&run.coins>=cost()){
+        vibrate(true)
         run.coins-=cost()
         run.guns++
         save('kd.turrets',run.guns)
@@ -558,17 +608,33 @@ function nextGame(){
     $('buy').hidden=mode!==10
     // Lock the visible sequence so adaptive retries cannot displace a preview.
     if(mode===5||mode===9){
-        const ahead=mode===5?1:3-r.wire
+        const ahead=mode===5?1:5-r.wire
         while(queue.length<ahead){
             const last=queue[queue.length-1]||current
             queue.push(...shuffle(deck.filter(c=>deck.length===1||c!==last)))
         }
     }
+    if(mode===5&&roma(queue[0])===roma(current)){
+        const other=deck.find(c=>roma(c)!==roma(current))
+        if(other)queue.unshift(other)
+    }
     const reverse=mode===8
     const right=roma(current)
     const alternatives=shuffle(masterChar.filter(c=>(index(c)<71)===(index(current)<71)&&roma(c)!==right))
-    options8=reverse?shuffle([current,...alternatives.slice(0,3)]):shuffle([right,...shuffle([...new Set([...deck.map(roma),...masterRoma])].filter(x=>x!==right)).slice(0,3)])
-    actions(options8.map(x=>[x,'',()=>answerGame(x===(reverse?current:right))]))
+    const readings=[right]
+    if(mode===5&&queue[0]&&roma(queue[0])!==right)readings.push(roma(queue[0]))
+    const pool=shuffle([...new Set(masterRoma)].filter(x=>!readings.includes(x)))
+    options8=reverse?shuffle([current,...alternatives.slice(0,5)]):shuffle([...readings,...pool.slice(0,6-readings.length)])
+    actions(options8.map(x=>[x,'',()=>{
+        if(!active||paused||revealed||delay8)return
+        if(mode===5&&x!==right&&queue[0]&&x===roma(queue[0])){
+            const old=current
+            previous=current=queue[0]
+            queue[0]=old
+            r.rear=true
+        }
+        answerGame(x===(reverse?current:roma(current)))
+    }]))
     $('buttons').className='actions choices'
     $('hint').textContent=feedback||games[mode-4][2]
     $('buttons').style.opacity=delay8?'0.45':'1'
@@ -579,7 +645,7 @@ function nextGame(){
     hud()
 }
 function fishAt(i){
-    return [60+120*(i%2)+Math.sin(now8/990+i*4)*19,97+50*Math.floor(i/2)+Math.sin(now8/500+i)*5]
+    return [42+78*(i%3)+Math.sin(now8/990+i*4)*6,96+52*Math.floor(i/3)+Math.sin(now8/500+i)*5]
 }
 $('scene').onclick=e=>{
     if(mode!==8||!active||paused)return
@@ -598,27 +664,55 @@ function answerGame(ok){
     r.spent=0
     if(ok)r.kills++
     const chain=ok?r.combo+1:0
-    if(mode===5||mode===6){
-        if(!ok)r.hp--
+    r.bonus=0
+    r.message=''
+    r.lastKana=current
+    if(mode===5){
+        r.shotLane=r.rear?1-r.lane:r.lane
+        r.hitY=r.rear?23+r.distance*46:64+r.distance*80
+        if(!ok){
+            if(r.shield){r.shield=false;r.message='Shield broken'}
+            else r.hp--
+        }
+        if(chain&&chain%4===0){r.shield=true;r.message='Shield up'}
+        if(!r.rear){r.lane=1-r.lane;r.distance=.08}
+        r.rear=false
         r.wave=1+Math.floor(r.kills/5)
-        r.distance=mode===5?.18:0
+    }
+    if(mode===6){
+        r.sliding=total%2===1
+        if(!ok)r.hp--
+        if(ok&&r.distance>=.7){
+            r.bonus=150;r.perfect++;r.message='Perfect!'
+            if(r.perfect%3===0)r.hp=Math.min(3,r.hp+1)
+        }
+        if(ok)r.x+=r.bonus?100:45
+        r.wave=1+Math.floor(r.kills/5)
+        r.distance=0
     }
     if(mode===7){
-        if(ok)r.life-=chain%3===0?3:1
+        if(ok){
+            const strike=r.heavy?3:1
+            r.life-=strike+(chain%3===0?2:0)
+            if(!r.heavy)r.guard=true
+            r.bonus=r.heavy?75:0
+            r.message=chain%3===0?'Finisher!':r.heavy?'Heavy hit':'Parry'
+        }else if(!r.heavy&&r.guard){r.guard=false;r.message='Blocked'}
         else r.hp--
         if(r.life<=0){r.wave++;r.life=3+r.wave;r.hp=Math.min(3,r.hp+1)}
         r.distance=0
     }
     if(mode===8){
+        if(ok&&chain%3===0){r.clock+=3000;r.message='Rare catch +3s';r.bonus=100}
         if(!ok)r.clock=Math.max(0,r.clock-3000)
         if(r.kills>=10)r.over='Full basket!'
     }
     if(mode===9){
         if(ok){
             r.trace.push(current)
-            if(++r.wire===4){
-                r.wave++;r.wire=0;r.trace=[]
-                r.clock=Math.max(10000,22000-(r.wave-1)*1500)
+            if(++r.wire===6){
+                r.wave++;r.wire=0;r.trace=[];r.message="Defused!";r.bonus=200
+                r.clock=Math.max(13500,30000-(r.wave-1)*1900)
             }
         }else {
             r.clock=Math.max(0,r.clock-3000)
@@ -629,9 +723,15 @@ function answerGame(ok){
         if(ok){r.coins++;damage(2)}
         else r.foes.forEach(f=>f.x+=8)
     }
-    if(mode===11)r.speed=ok?Math.min(92,r.speed+16):Math.max(12,r.speed-23)
+    if(mode===11){
+        if(ok){r.boost=Math.min(3,r.boost+1);if(!r.storm)r.speed=Math.min(92,r.speed+16)}
+        else{r.storm=0;r.speed=Math.max(12,Math.min(92,r.speed)-23)}
+    }
     if(mode===12){
-        if(ok)r.life-=2+r.gear
+        if(ok){
+            r.life-=2+r.gear
+            if(chain%4===0){r.medicine++;r.message='Potion found'}
+        }
         else r.hp--
         if(r.life<=0){
             if(r.room===5)r.over='Dragon defeated!'
@@ -665,12 +765,13 @@ function damage(n){
 function advance8(dt){
     const r=run
     if([5,6,7,12].includes(mode)){
-        r.distance+=dt/Math.max(3050,(mode===12?10500:8500)-450*r.wave)
+        r.distance+=dt*(mode===7&&r.heavy?1.65:1)/Math.max(3050,(mode===12?10500:8500)-450*r.wave)
         if(r.distance>=1)answerGame(false)
     }else if(mode===8||mode===9){
         r.clock=Math.max(0,r.clock-dt)
         if(!r.clock)answerGame(false)
     }else if(mode===10){
+        if(r.storm>0){r.storm=Math.max(0,r.storm-dt);return}
         r.spawn-=dt
         r.shot-=dt
         if(r.spawn<=0){
@@ -681,10 +782,12 @@ function advance8(dt){
         for(const f of r.foes)f.x+=dt*(.012+.0018*r.wave)
         if(r.guns&&r.shot<=-Math.max(650,3900-r.guns*630))damage(1)
         if(r.foes[0]?.x>=203){
+            vibrate(false)
             r.foes.shift()
             if(--r.hp<=0){r.over='Gate breached';finish()}
         }
     }else if(mode===11){
+        if(r.storm>0){r.storm=Math.max(0,r.storm-dt);if(!r.storm)r.speed=80}
         r.metres=Math.min(1000,r.metres+r.speed*dt/1000)
         r.rival=Math.min(1000,r.rival+44*dt/1000)
         if(r.metres>=1000||r.rival>=1000){r.over=r.metres>=1000?'You win!':'Rival wins';finish()}
@@ -749,25 +852,44 @@ function paint8(){
         for(let i=0;i<85;i++)box(i*67%240,(i*i*13+t/45)%190,1,1,'#c8e2ff')
         disc(120,348,190,'#31d6ed');disc(120,354,192,'#2352a9')
         for(let i=0;i<5;i++)box(54+i*31,169+i%2*7,21,5,'#3fb98f')
-        const x=60+120*(total%2)
+        const x=59+114*r.lane
+        if(r.shield)disc(120,345,190,'#9bffd7')
+        letter(r.shield?'SHIELD ON':'SHIELD OFF',120,180,10,r.shield?mint:red)
         for(let i=1;i>=0;i--){
-            let ax=i?240-x:x,y=i?15+p*65:37+p*105
+            let ax=i?232-x:x,y=i?31+p*46:64+p*80
+            if(delay8||!live||(i&&roma(queue[0])===roma(q)))continue
             poly('#f4745266',ax-16,y,ax,y-59,ax+18,y)
             disc(ax,y,21,i?'#796b9e':'#ff9156')
             disc(ax,y,18,'#533e61')
             letter(i?(queue[0]||'✦'):q,ax,y,23)
         }
-        poly(mint,x,142,x-13,166,x,160,x+13,166)
-        if(delay8&&lastHit)box(239-x,30,3,123,'#fff395')
+        poly(mint,120,135,105,162,120,156,135,162)
+        if(delay8&&lastHit){
+            const sx=59+r.shotLane*114
+            poly(gold,117,144,123,144,sx,r.hitY)
+            for(let i=0;i<14;i++){
+                const radius=40*(1-delay8/460)
+                box(sx+Math.cos(i*2.4)*radius,r.hitY+Math.sin(i*2.4)*radius,4,4,i%2?gold:red)
+            }
+        }
     }else if(mode===6){
         sky()
         const h=delay8&&lastHit?Math.sin(delay8/460*Math.PI)*54:0
         for(let j=0;j<5;j++)box(j*70-t/15%70,158,64,35,'#13152c')
         box(0,156,240,4,'#8185a8')
-        const x=211-p*166
-        for(let i=-1;i<=1;i++)poly(red,x+i*9-5,156,x+i*9,137,x+i*9+5,156)
-        warrior(43,149-h,1,'#ec4b6d',false)
-        letter(q,Math.min(206,x),98,32)
+        const x=delay8?delay8/(lastHit?460:850)*100:211-p*166
+        const low=delay8?r.sliding:total%2===1
+        box(41,156,54,4,gold)
+        if(low){
+            box(x-22,109,44,17,'#bd315e')
+            for(let i=-2;i<=2;i++)poly(red,x+i*9-5,126,x+i*9,133,x+i*9+5,126)
+        }else for(let i=-1;i<=1;i++)poly(red,x+i*9-5,156,x+i*9,137,x+i*9+5,156)
+        ctx.save();ctx.translate(43,149)
+        if(low&&h>0)ctx.scale(1.4,.4)
+        warrior(0,low?0:-h,1,'#ec4b6d',false)
+        ctx.restore()
+        letter(q,120,65,34)
+        if(live)letter(p>=.7?'PERFECT ZONE':low?'SLIDE':'JUMP',120,175,11,p>=.7?gold:mint)
     }else if(mode===7){
         landscape('#563462','#ffaf74')
         disc(121,78,44,'#ffdb87')
@@ -778,14 +900,17 @@ function paint8(){
         warrior(184-p*90,142,-1,red,p>.86)
         if(delay8&&lastHit)poly('#fff4ba',70,134,182,71,112,120)
         letter(q,120,71,36)
-        letter('COMBO ×'+r.combo,120,170,12,gold)
+        letter((r.heavy?'HEAVY':r.guard?'GUARD':'EXPOSED')+' · ×'+r.combo,120,170,12,gold)
+        box(40,22,155,5,'#53233e')
+        box(40,22,155*r.life/(3+r.wave),5,red)
+        if(delay8&&lastHit&&r.combo%3===0)poly(mint,86,66,174,142,142,101)
     }else if(mode===8){
         landscape('#ffce87','#f47877');disc(49,49,21,'#fff1aa')
         box(0,65,240,130,'#146287')
         for(let i=0;i<38;i++)box((i*73+t/40)%249-9,68+i*31%121,12,2,'#318eaa')
-        for(let i=0;i<4;i++){
+        for(let i=0;i<6;i++){
             const [x,y]=fishAt(i)
-            const c=[gold,'#fd8b99','#80ecaf','#bcb2ff'][i]
+            const c=[gold,'#fd8b99','#80ecaf','#bcb2ff','#76e5f9','#ffa56e'][i]
             poly(c,x-12,y,x-34,y-12,x-34,y+12)
             ctx.beginPath();ctx.ellipse(x,y,24,16,0,0,7);ctx.fillStyle=c;ctx.fill()
             disc(x+17,y-4,2,'#16203d')
@@ -796,15 +921,15 @@ function paint8(){
     }else if(mode===9){
         landscape('#373349','#151427')
         box(15,42,210,130,'#101422');box(21,49,198,113,'#34394e')
-        for(let i=0;i<4;i++){
-            const x=48+i*48
-            box(x-6,88,12,60,['#f45d78','#55cede',gold,mint][i])
+        for(let i=0;i<6;i++){
+            const x=36+i*33
+            box(x-6,88,12,60,['#f45d78','#55cede',gold,mint,'#bc96ff','#ff965d'][i])
             if(i<r.wire)box(x-8,110,16,13,'#34394e')
-            box(x-20,69,40,33,i===r.wire?'#906733':'#1c2132')
+            box(x-15,69,30,33,i===r.wire?'#906733':'#1c2132')
             letter(i<r.wire?'✓':i===r.wire?q:(queue[i-r.wire-1]||'•'),x,85,22,i<r.wire?mint:'#fff')
         }
         letter((r.clock/1000).toFixed(1),120,54,19,red)
-        letter('WIRE '+(r.wire+1)+' / 4',120,151,11)
+        letter('WIRE '+(r.wire+1)+' / 6',120,158,11)
     }else if(mode===10){
         sky();box(0,149,240,41,'#35293e')
         for(const f of r.foes){
@@ -817,7 +942,8 @@ function paint8(){
         }
         if(r.shot>0)poly(gold,199,133,199,137,r.foes[0]?.x||0,122)
         letter(q,120,48,32)
-        letter('TURRETS '+r.guns,120,172,11,gold)
+        if(r.storm)box(0,80,240,70,'#78dcff66')
+        letter(r.storm?'FROZEN '+Math.ceil(r.storm/1000):'TURRETS '+r.guns,120,172,11,gold)
     }else if(mode===11){
         box(0,0,240,190,'#26745a')
         box(42,0,156,190,'#33394b')
@@ -826,8 +952,9 @@ function paint8(){
             box(118,y,4,10,'#ffeaa0')
             for(let x of [38,195])box(x,y,7,21,i%2?'#fff':'#ee546c')
         }
+        if(r.storm)poly('#61faff',75,160-r.metres*.102,89,160-r.metres*.102,82,195-r.metres*.102)
         car(82,147-r.metres*.102,'#59e8ff');car(157,147-r.rival*.102,red)
-        box(67,9,106,37,'#15152c');letter(q,120,27,28)
+        box(98,9,44,37,'#15152c');letter(q,120,27,28)
         letter(Math.floor(r.speed)+' m/s',120,174,12)
     }else if(mode===12){
         landscape('#221e39','#563554')
@@ -861,6 +988,10 @@ function paint8(){
     }
     if(live&&[5,6,7,12].includes(mode))box(0,186,240*(1-p),4,p>.72?red:mint)
     if(delay8&&!lastHit)box(0,0,240,190,'#ff345330')
+    if(delay8){
+        box(67,56,106,35,'#15152ce8')
+        letter(r.lastKana+'  '+roma(r.lastKana),120,73,19,lastHit?mint:'#ffabb2')
+    }
     ctx.restore()
 }
 
@@ -876,6 +1007,7 @@ function offerResume(){
     const r=read(roundKey(mode),null)
     if(!r||r.filters!==enabled.join()||!r.deck?.includes(r.current))return false
     run=r.run||run
+    extras()
     total=r.total
     fast=r.fast
     remaining=r.remaining
@@ -900,28 +1032,56 @@ function offerResume(){
     }]])
     return true
 }
-let speech
+const synth=window.speechSynthesis
+let speech,voice
+const prefs=read('kd.feedback',{audio:true,buzz:true})
+function voices(){
+    voice=synth?.getVoices().find(v=>v.localService&&/^ja(-|_|$)/i.test(v.lang))
+    $('voiceStatus').textContent=voice?'Japanese · '+voice.name:'No local Japanese voice detected. Enable one in your device settings.'
+}
+synth?.addEventListener?.('voiceschanged',voices)
+voices()
+function vibrate(ok){
+    if(!prefs.buzz)return
+    try{
+        if(navigator.vibrate)navigator.vibrate(ok?24:[50,55,50])
+        else if('switch' in $('pulse'))$('tapPulse').click()
+    }catch{}
+}
 function stopSpeech(){
     $('listen').hidden=true
-    if(speech){
-        speech=null
-        window.speechSynthesis.cancel()
+    if(speech){speech=null;synth.cancel()}
+}
+function speakKana(kana){
+    if(!voice)voices()
+    if(!voice||!window.SpeechSynthesisUtterance){
+        $('audioNote').hidden=false
+        return
+    }
+    try{
+        if(speech){speech=null;synth.cancel()}
+        const u=new SpeechSynthesisUtterance(kana)
+        speech=u
+        u.voice=voice
+        u.lang=voice.lang
+        u.rate=.85
+        u.onend=()=>{if(speech===u)speech=null}
+        u.onerror=()=>{if(speech===u){speech=null;$('audioNote').hidden=false}}
+        $('audioNote').hidden=true
+        synth.speak(u)
+    }catch{$('audioNote').hidden=false}
+}
+for(const key of ['audio','buzz']){
+    $(key).checked=prefs[key]
+    $(key).onchange=()=>{
+        prefs[key]=$(key).checked
+        save('kd.feedback',prefs)
+        if(key==='buzz')vibrate(true)
+        else if(prefs.audio)speakKana('あ')
+        else{stopSpeech();$('audioNote').hidden=true}
     }
 }
-$('listen').onclick=()=>{
-    const synth=window.speechSynthesis
-    const unavailable=()=>{$('hint').textContent='Japanese audio unavailable. Check your device’s Japanese voice settings.'}
-    if(!synth||!window.SpeechSynthesisUtterance)return unavailable()
-    const voice=synth.getVoices().find(v=>/^ja(-|_|$)/i.test(v.lang))
-    const sound=new SpeechSynthesisUtterance(current)
-    sound.lang='ja-JP'
-    if(voice)sound.voice=voice
-    sound.rate=0.85
-    speech=sound
-    sound.onerror=()=>{if(speech===sound)unavailable()}
-    synth.cancel()
-    synth.speak(sound)
-}
+$('listen').onclick=()=>speakKana(current)
 function actions(items){
     $('buttons').className='actions'
     $('buttons').style.opacity='1'
@@ -936,7 +1096,7 @@ function actions(items){
 function progress(){
     if(mode>4)return hud()
     if(mode===4){
-        $('count').textContent='Wave '+(1+Math.floor(total/5))+' · '+run.kills+' kills · '+run.points+' pts'
+        $('count').textContent='Wave '+(1+Math.floor(total/5))+' · '+run.kills+' kills · ×'+run.combo+' · '+run.points
         $('score').textContent='♥'.repeat(run.hp)+'♡'.repeat(3-run.hp)
         return
     }
@@ -964,7 +1124,9 @@ function reset(nextMode,go=false){
     
     feedback=''
     run={hp:3,kills:0,wrong:[],distance:0,spent:0,points:0,combo:0,correct:0,xp:0}
+    $('stance').hidden=true
     if(mode>4)initGame()
+    else extras()
     journey()
     $('hint').className=''
     save('kanaDay.lastMode',mode)
@@ -1069,7 +1231,8 @@ function card(){
     checkpoint()
 }
 function showCard(){
-    stopSpeech()
+    if(mode<4)stopSpeech()
+    else $('listen').hidden=true
     revealed=false
     $('tag').textContent=mode===2?'Read aloud':index(current)<71?'Hiragana':'Katakana'
     $('glyph').className=mode===2?'word':''
@@ -1099,6 +1262,11 @@ function reveal(){
 function grade(g){
     if(!active||!revealed||paused)return
     if(mode===3){tick();if(!active)return}
+    if(mode>=4){
+        if(mode!==4||effect.hit||!run.lastBuzz)vibrate(mode===4?effect.hit:g>0)
+        run.lastBuzz=false
+        if(prefs.audio)speakKana(current)
+    }
     total++
     reward(g)
     $('hint').className=g?'win':'miss'
@@ -1120,7 +1288,7 @@ function grade(g){
     retries=retries.filter(r=>r.key!==current)
     if(g<2&&deck.length>1){
         if(mode===5||mode===9){
-            const locked=mode===5?1:run.wire===0?0:4-run.wire
+            const locked=mode===5?1:run.wire===0?0:6-run.wire
             const later=queue.slice(locked).filter(c=>c!==current)
             queue=queue.slice(0,locked).concat(later)
             if(!queue.includes(current))queue.splice(Math.max(locked,g?5:2),0,current)
@@ -1136,7 +1304,8 @@ function grade(g){
 function finish(){
     clearInterval(timer)
     active=false
-    stopSpeech()
+    $('stance').hidden=true
+    if(mode<4)stopSpeech()
     save(roundKey(mode),null)
     $('tag').textContent='Round complete'
     $('glyph').className='done'
@@ -1166,7 +1335,7 @@ document.addEventListener('keydown',event=>{
     if(mode>=4&&active&&!$('picker').open&&event.code==='KeyP'&&!$('panel').open){setHold();return}
     if(!active||paused||event.repeat||event.altKey||event.ctrlKey||event.metaKey)return
     if(mode>=4){
-        if(['1','2','3','4'].includes(event.key))$('buttons').children[Number(event.key)-1].click()
+        if(['1','2','3','4','5','6'].includes(event.key))$('buttons').children[Number(event.key)-1].click()
         return
     }
     if(event.code==='Space'&&!revealed){
@@ -1226,6 +1395,7 @@ function render(){
 }
 function openPanel(){
     pause()
+    voices()
     original=enabled.join()
     render()
     $('panel').showModal()
