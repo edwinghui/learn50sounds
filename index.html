@@ -93,11 +93,28 @@ body.night{background:#0e1124;color:#fff3de}
 #hold{position:absolute;right:9px;top:9px;background:#10182edb;color:white;border-color:#55647a;font-size:16px}
 #rune{position:absolute;transform:translate(-50%,-100%);color:#121730;background:#fff6da;border:3px solid #19162d;border-radius:10px;padding:2px 8px;line-height:1.16;font-weight:800;box-shadow:0 4px #0005}
 @media(max-height:730px){.night main{padding-top:8px}.night #scene{height:38svh}.night #status{margin:6px 0}}
+#games{display:flex;align-items:center;justify-content:space-between;width:100%;margin:10px 0;background:#283650;color:white;border-color:#465777}
+#games:after{content:'Switch game  ▾';font-size:12px;color:#d0ff83}
+#library{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#library button{white-space:pre-line;background:#202944;color:white;line-height:1.9;padding:12px 4px;font-size:13px}
+#library button:first-line{font-weight:800;color:#d4ff79}
+#picker{background:#131b31;color:white}
+#picker .top{background:#131b31}
+#buy{width:100%;background:#ffdf94;margin:9px 0 0;color:#242241}
+#buy:disabled{opacity:.6}
+.night #score{font-size:14px;letter-spacing:0}
+.night #count{font-size:13px}
+.night nav{display:none}
+.night header{margin:0}
+#training{background:#25324e;color:#eef;border-color:#506080;font-size:12px}
+#banner{font-size:clamp(20px,6vw,30px)}
+#scene{touch-action:manipulation}
+@media(max-height:760px){.night #scene{height:35svh}.night main{padding-top:6px}.night #games{margin:6px 0}.night #hint{margin:6px 0}}
 </style>
 <main>
-<header><h1><span class="logo" lang="ja">あ</span>Kana Day</h1><button id="settings">Progress &amp; filters</button></header>
+<header><h1><span class="logo" lang="ja">あ</span>Kana Day</h1><button id="training" hidden>Practice</button><button id="settings">Filters</button></header>
 <section id="journey"><div class="row"><span id="route"></span><span id="prize"></span></div><div class="track"><div id="rail"></div></div><div class="row"><span id="mission"></span><span id="streak"></span></div></section>
-<nav aria-label="Practice mode"><button>Daily</button><button>Lookalikes</button><button>Words</button><button>Speed</button><button>Zombies</button></nav>
+<button id="games">Games</button><nav aria-label="Practice mode"><button>Daily</button><button>Lookalikes</button><button>Words</button><button>Speed</button><button hidden>Zombies</button></nav>
 <div id="status" class="row"><span id="count"></span><span id="score"></span></div>
 <div id="barWrap" class="track"><div id="bar"></div></div>
 <section id="arena" hidden><canvas id="scene" width="240" height="190"></canvas><div id="banner"></div><span id="rune" lang="ja" hidden></span><button id="hold" aria-label="Pause or resume" hidden>Ⅱ</button></section>
@@ -116,11 +133,11 @@ body.night{background:#0e1124;color:#fff3de}
 </svg>
 <button id="listen" hidden>Listen</button><div id="tag"></div><div><div id="glyph" lang="ja"></div><div id="answer"></div></div>
 </article>
-<p id="hint"></p>
+<button hidden id="buy"></button><p id="hint"></p>
 <div class="actions" id="buttons"></div>
 <footer>Each rating saves on this device · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL v3.0</a> · © 2026</footer>
 </main>
-<dialog id="panel">
+<dialog id="picker"><div class="top row"><h2>Choose a game</h2><button id="back">Back</button></div><div id="library"></div></dialog><dialog id="panel">
 <div class="top row"><h2>Progress &amp; filters</h2><button class="primary" id="close">Done</button></div>
 <p id="records"></p>
 <p>Earn 5 XP per review and 25 extra for your tenth each day. In Zombies, correct answers build a combo. Match in 3 seconds for a speed bonus. Every 200 XP unlocks a stop.</p>
@@ -262,6 +279,14 @@ function reward(g){
     trip.today++
     let gain=5+(trip.today===10?25:0)
     feedback=''
+    if(mode>4){
+        run.combo=g?run.combo+1:0
+        const pts=g?100+Math.min(run.combo-1,5)*20+(g===2?50:0):0
+        run.points+=pts
+        trip['best'+mode]=Math.max(trip['best'+mode]||0,run.points)
+        gain+=g?5:0
+        feedback=(g?'✓ ':'Miss · ')+current+' = '+roma(current)+(g?' · +'+pts:'')
+    }
     if(mode===4){
         run.combo=g?run.combo+1:0
         if(g)run.correct++
@@ -460,12 +485,391 @@ function quiz(){
         frame=requestAnimationFrame(animate)
     }
 }
-const roundKey = i => i===4?'kanaDay.survival.v1':'kanaDay.round.v1.'+i
+const games=[
+ ['Zombie Survival','🧟','Shoot the approaching zombie. A miss makes it lunge.'],
+ ['Space Defence','🚀','Shoot the lowest asteroid before it hits Earth.'],
+ ['Ninja Run','🥷','Read the gate to jump the rooftop trap.'],
+ ['Samurai Duel','⚔️','Parry before the strike. Three hits unleash a special.'],
+ ['Kana Fishing','🎣','Tap the fish matching the reading. Catch 10 before dusk.'],
+ ['Bomb Defusal','💣','Cut four wires in order. A mistake costs three seconds.'],
+ ['Tower Defence','🏯','Earn coins with readings. Buy turrets to hold the gate.'],
+ ['Kana Racing','🏎️','Correct readings accelerate. Beat the rival to 1,000 m.'],
+ ['Dungeon RPG','🐉','Fight through five rooms. Defeat the dragon and keep your gear.']
+]
+const gameName=i=>games[i-4][0]
+function gameMenu(){
+    pause()
+    $('library').replaceChildren()
+    games.forEach(([name,icon],i)=>{
+        const b=document.createElement('button')
+        const saved=read(roundKey(i+4),null)
+        const best=i?trip['best'+(i+4)]:trip.zBest
+        b.textContent=icon+' '+name+'\n'+(saved?'Resume · '+saved.run.points+' pts':'Best '+(best||0))
+        b.onclick=()=>{$('picker').close();reset(i+4)}
+        $('library').append(b)
+    })
+    $('picker').showModal()
+}
+$('games').onclick=gameMenu
+$('back').onclick=()=>$('picker').close()
+$('picker').onclose=()=>{if(!held)resume()}
+function initGame(){
+    const gear=read('kd.gear',0)
+    Object.assign(run,{wave:1,life:4,gear,clock:mode===8?60000:22000,wire:0,coins:0,
+        guns:read('kd.turrets',0),foes:[],spawn:0,shot:0,metres:0,rival:0,speed:25,
+        room:1,x:0,trace:[],over:'',deckAge:0})
+    if(mode===12)run.hp=5
+}
+function info(){
+    const r=run
+    return [
+      'Sector '+r.wave+' · '+r.kills+' destroyed',
+      r.kills+' jumps · '+Math.floor(r.x)+' m',
+      'Duel '+r.wave+' · Rival '+r.life+' HP',
+      r.kills+'/10 fish · '+Math.ceil(r.clock/1000)+'s',
+      'Bomb '+r.wave+' · '+Math.ceil(r.clock/1000)+'s',
+      'Wave '+r.wave+' · '+r.coins+' coins',
+      Math.floor(r.metres)+' m · Rival '+Math.floor(r.rival)+' m',
+      'Room '+r.room+'/5 · Sword +'+r.gear
+    ][mode-5]
+}
+function hud(){
+    $('count').textContent=info()
+    $('score').textContent=(mode===8||mode===9||mode===11?'':'♥'.repeat(Math.max(0,run.hp))+' ')+run.points
+    if(mode===10){
+        $('buy').textContent=run.guns>=4?'Turrets maxed':(run.guns?'Upgrade':'Build turret')+' · '+cost()+' coins'
+        $('buy').disabled=run.guns>=4||run.coins<cost()||paused
+    }
+}
+function cost(){return 3+run.guns*2}
+$('buy').onclick=()=>{
+    if(active&&!paused&&mode===10&&run.guns<4&&run.coins>=cost()){
+        run.coins-=cost()
+        run.guns++
+        save('kd.turrets',run.guns)
+        hud();checkpoint()
+    }
+}
+let options8=[],anim=0,now8=0,lastHit=false,delay8=0
+function nextGame(){
+    const r=run
+    $('hold').hidden=false
+    $('banner').textContent=''
+    $('buy').hidden=mode!==10
+    // Lock the visible sequence so adaptive retries cannot displace a preview.
+    if(mode===5||mode===9){
+        const ahead=mode===5?1:3-r.wire
+        while(queue.length<ahead){
+            const last=queue[queue.length-1]||current
+            queue.push(...shuffle(deck.filter(c=>deck.length===1||c!==last)))
+        }
+    }
+    const reverse=mode===8
+    const right=roma(current)
+    const alternatives=shuffle(masterChar.filter(c=>(index(c)<71)===(index(current)<71)&&roma(c)!==right))
+    options8=reverse?shuffle([current,...alternatives.slice(0,3)]):shuffle([right,...shuffle([...new Set([...deck.map(roma),...masterRoma])].filter(x=>x!==right)).slice(0,3)])
+    actions(options8.map(x=>[x,'',()=>answerGame(x===(reverse?current:right))]))
+    $('buttons').className='actions choices'
+    $('hint').textContent=feedback||games[mode-4][2]
+    $('buttons').style.opacity=delay8?'0.45':'1'
+    if(!frame){
+        lastFrame=performance.now()
+        frame=requestAnimationFrame(play8)
+    }
+    hud()
+}
+function fishAt(i){
+    return [60+120*(i%2)+Math.sin(now8/990+i*4)*19,97+50*Math.floor(i/2)+Math.sin(now8/500+i)*5]
+}
+$('scene').onclick=e=>{
+    if(mode!==8||!active||paused)return
+    const rect=$('scene').getBoundingClientRect()
+    const i=options8.findIndex((_,j)=>{
+        const [x,y]=fishAt(j)
+        return Math.abs(x-(e.clientX-rect.left)*240/rect.width)<30&&Math.abs(y-(e.clientY-rect.top)*190/rect.height)<19
+    })
+    if(i>=0)answerGame(options8[i]===current)
+}
+function answerGame(ok){
+    if(!active||paused||delay8||revealed)return
+    const r=run
+    lastHit=ok
+    elapsed=performance.now()-started+r.spent
+    r.spent=0
+    if(ok)r.kills++
+    const chain=ok?r.combo+1:0
+    if(mode===5||mode===6){
+        if(!ok)r.hp--
+        r.wave=1+Math.floor(r.kills/5)
+        r.distance=mode===5?.18:0
+    }
+    if(mode===7){
+        if(ok)r.life-=chain%3===0?3:1
+        else r.hp--
+        if(r.life<=0){r.wave++;r.life=3+r.wave;r.hp=Math.min(3,r.hp+1)}
+        r.distance=0
+    }
+    if(mode===8){
+        if(!ok)r.clock=Math.max(0,r.clock-3000)
+        if(r.kills>=10)r.over='Full basket!'
+    }
+    if(mode===9){
+        if(ok){
+            r.trace.push(current)
+            if(++r.wire===4){
+                r.wave++;r.wire=0;r.trace=[]
+                r.clock=Math.max(10000,22000-(r.wave-1)*1500)
+            }
+        }else {
+            r.clock=Math.max(0,r.clock-3000)
+            queue.unshift(current)
+        }
+    }
+    if(mode===10){
+        if(ok){r.coins++;damage(2)}
+        else r.foes.forEach(f=>f.x+=8)
+    }
+    if(mode===11)r.speed=ok?Math.min(92,r.speed+16):Math.max(12,r.speed-23)
+    if(mode===12){
+        if(ok)r.life-=2+r.gear
+        else r.hp--
+        if(r.life<=0){
+            if(r.room===5)r.over='Dragon defeated!'
+            else{
+                r.room++
+                r.gear=Math.min(4,r.gear+1)
+                save('kd.gear',r.gear)
+                r.life=r.room===5?30:4+r.room*3
+                r.hp=Math.min(5,r.hp+1)
+            }
+        }
+        r.distance=0
+    }
+    if(r.hp<=0)r.over='Game over'
+    if(r.clock<=0)r.over=mode===8?'Sunset':'Out of time'
+    delay8=ok?460:850
+    revealed=true
+    grade(!ok?0:elapsed<=3000?2:1)
+}
+function damage(n){
+    const r=run
+    if(!r.foes.length)return
+    r.foes[0].hp-=n
+    r.shot=180
+    if(r.foes[0].hp<=0){
+        r.foes.shift()
+        r.coins++
+        r.wave=1+Math.floor(++r.deckAge/5)
+    }
+}
+function advance8(dt){
+    const r=run
+    if([5,6,7,12].includes(mode)){
+        r.distance+=dt/Math.max(3050,(mode===12?10500:8500)-450*r.wave)
+        if(r.distance>=1)answerGame(false)
+    }else if(mode===8||mode===9){
+        r.clock=Math.max(0,r.clock-dt)
+        if(!r.clock)answerGame(false)
+    }else if(mode===10){
+        r.spawn-=dt
+        r.shot-=dt
+        if(r.spawn<=0){
+            const boss=(r.deckAge+r.foes.length+1)%5===0
+            r.foes.push({x:0,boss,hp:(boss?6:2)+Math.floor(r.wave/2)})
+            r.spawn=Math.max(1450,4400-250*r.wave)
+        }
+        for(const f of r.foes)f.x+=dt*(.012+.0018*r.wave)
+        if(r.guns&&r.shot<=-Math.max(650,3900-r.guns*630))damage(1)
+        if(r.foes[0]?.x>=203){
+            r.foes.shift()
+            if(--r.hp<=0){r.over='Gate breached';finish()}
+        }
+    }else if(mode===11){
+        r.metres=Math.min(1000,r.metres+r.speed*dt/1000)
+        r.rival=Math.min(1000,r.rival+44*dt/1000)
+        if(r.metres>=1000||r.rival>=1000){r.over=r.metres>=1000?'You win!':'Rival wins';finish()}
+    }
+    if(mode===6)r.x+=dt*.012
+}
+function play8(now){
+    const dt=Math.min(250,Math.max(0,now-lastFrame))
+    lastFrame=now
+    if(!paused){
+        now8+=dt
+        if(delay8){
+            delay8=Math.max(0,delay8-dt)
+            if(!delay8){started=performance.now();$('buttons').style.opacity='1'}
+        }else advance8(dt)
+        if(active){hud();paint8()}
+    }
+    if(active)frame=requestAnimationFrame(play8)
+}
+
+function letter(s,x,y,size,c='#fff5d9'){
+    ctx.font='bold '+size+'px sans-serif'
+    ctx.textAlign='center'
+    ctx.textBaseline='middle'
+    ctx.fillStyle='#111528'
+    ctx.fillText(s,x+1,y+2)
+    ctx.fillStyle=c
+    ctx.fillText(s,x,y)
+}
+function disc(x,y,r,c){
+    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()
+}
+function landscape(a,b){
+    const fill=ctx.createLinearGradient(0,0,0,190)
+    fill.addColorStop(0,a);fill.addColorStop(1,b);box(0,0,240,190,fill)
+}
+function warrior(x,y,flip,c,attack){
+    ctx.save();ctx.translate(x,y);ctx.scale(flip,1)
+    const walk=Math.sin(now8/86)*4
+    box(-10,-9,8,10+walk,'#101328');box(3,-9,8,10-walk,'#101328')
+    box(-9,-25,19,19,c);box(-12,-38,24,17,'#111728')
+    box(-8,-32,20,5,'#ffe5aa');box(4,-32,3,4,'#161730')
+    box(-16,-39,29,5,c);box(-26,-37,12,4,c)
+    box(-10,-13,21,4,'#ffcc73')
+    ctx.translate(9,-17);ctx.rotate(attack?1:.04)
+    box(0,-4,5,11,'#f28d55');poly('#dbfff9',0,-3,4,-2,17,-38,11,-31)
+    ctx.restore()
+}
+function car(x,y,c){
+    box(x-10,y-17,20,34,'#171629')
+    box(x-8,y-18,16,35,c)
+    box(x-6,y-10,12,7,'#172f4d')
+    box(x-6,y+7,12,5,'#254260')
+    for(let a of [-7,4]){box(x+a,y-17,4,3,'#fffbc7');box(x+a,y+14,4,3,'#ff424e')}
+}
+function paint8(){
+    const r=run,p=r.distance,t=now8,live=active&&!delay8,q=live?current:''
+    const mint='#a8ffbf',red='#ff637e',gold='#ffce66'
+    ctx.save()
+    if(mode===5){
+        landscape('#090927','#432863')
+        for(let i=0;i<85;i++)box(i*67%240,(i*i*13+t/45)%190,1,1,'#c8e2ff')
+        disc(120,348,190,'#31d6ed');disc(120,354,192,'#2352a9')
+        for(let i=0;i<5;i++)box(54+i*31,169+i%2*7,21,5,'#3fb98f')
+        const x=60+120*(total%2)
+        for(let i=1;i>=0;i--){
+            let ax=i?240-x:x,y=i?15+p*65:37+p*105
+            poly('#f4745266',ax-16,y,ax,y-59,ax+18,y)
+            disc(ax,y,21,i?'#796b9e':'#ff9156')
+            disc(ax,y,18,'#533e61')
+            letter(i?(queue[0]||'✦'):q,ax,y,23)
+        }
+        poly(mint,x,142,x-13,166,x,160,x+13,166)
+        if(delay8&&lastHit)box(239-x,30,3,123,'#fff395')
+    }else if(mode===6){
+        sky()
+        const h=delay8&&lastHit?Math.sin(delay8/460*Math.PI)*54:0
+        for(let j=0;j<5;j++)box(j*70-t/15%70,158,64,35,'#13152c')
+        box(0,156,240,4,'#8185a8')
+        const x=211-p*166
+        for(let i=-1;i<=1;i++)poly(red,x+i*9-5,156,x+i*9,137,x+i*9+5,156)
+        warrior(43,149-h,1,'#ec4b6d',false)
+        letter(q,Math.min(206,x),98,32)
+    }else if(mode===7){
+        landscape('#563462','#ffaf74')
+        disc(121,78,44,'#ffdb87')
+        for(let i=0;i<7;i++)poly('#472f54',i*45-60,146,i*45,90+i%3*15,i*45+50,146)
+        box(0,147,240,45,'#291e38')
+        for(let i=0;i<7;i++)box(i*38,148,3,42,'#512f49')
+        warrior(delay8&&lastHit?103:58,142,1,'#48bbcd',delay8&&lastHit)
+        warrior(184-p*90,142,-1,red,p>.86)
+        if(delay8&&lastHit)poly('#fff4ba',70,134,182,71,112,120)
+        letter(q,120,71,36)
+        letter('COMBO ×'+r.combo,120,170,12,gold)
+    }else if(mode===8){
+        landscape('#ffce87','#f47877');disc(49,49,21,'#fff1aa')
+        box(0,65,240,130,'#146287')
+        for(let i=0;i<38;i++)box((i*73+t/40)%249-9,68+i*31%121,12,2,'#318eaa')
+        for(let i=0;i<4;i++){
+            const [x,y]=fishAt(i)
+            const c=[gold,'#fd8b99','#80ecaf','#bcb2ff'][i]
+            poly(c,x-12,y,x-34,y-12,x-34,y+12)
+            ctx.beginPath();ctx.ellipse(x,y,24,16,0,0,7);ctx.fillStyle=c;ctx.fill()
+            disc(x+17,y-4,2,'#16203d')
+            if(live)letter(options8[i],x-3,y,21)
+        }
+        letter(live?roma(q):'',120,39,26)
+        if(delay8&&lastHit)letter('CATCH!',120,45,18,mint)
+    }else if(mode===9){
+        landscape('#373349','#151427')
+        box(15,42,210,130,'#101422');box(21,49,198,113,'#34394e')
+        for(let i=0;i<4;i++){
+            const x=48+i*48
+            box(x-6,88,12,60,['#f45d78','#55cede',gold,mint][i])
+            if(i<r.wire)box(x-8,110,16,13,'#34394e')
+            box(x-20,69,40,33,i===r.wire?'#906733':'#1c2132')
+            letter(i<r.wire?'✓':i===r.wire?q:(queue[i-r.wire-1]||'•'),x,85,22,i<r.wire?mint:'#fff')
+        }
+        letter((r.clock/1000).toFixed(1),120,54,19,red)
+        letter('WIRE '+(r.wire+1)+' / 4',120,151,11)
+    }else if(mode===10){
+        sky();box(0,149,240,41,'#35293e')
+        for(const f of r.foes){
+            monster(f.x,148,f.boss?1.18:.78,t/165,f.boss?2:0)
+            letter(f.hp,f.x,f.boss?78:99,10,red)
+        }
+        for(let i=0;i<=r.guns;i++){
+            box(206,130-i*17,28,19,'#737792')
+            box(195,132-i*17,22,7,'#29213a')
+        }
+        if(r.shot>0)poly(gold,199,133,199,137,r.foes[0]?.x||0,122)
+        letter(q,120,48,32)
+        letter('TURRETS '+r.guns,120,172,11,gold)
+    }else if(mode===11){
+        box(0,0,240,190,'#26745a')
+        box(42,0,156,190,'#33394b')
+        for(let i=-1;i<=10;i++){
+            const y=i*22+(r.metres*2)%22
+            box(118,y,4,10,'#ffeaa0')
+            for(let x of [38,195])box(x,y,7,21,i%2?'#fff':'#ee546c')
+        }
+        car(82,147-r.metres*.102,'#59e8ff');car(157,147-r.rival*.102,red)
+        box(67,9,106,37,'#15152c');letter(q,120,27,28)
+        letter(Math.floor(r.speed)+' m/s',120,174,12)
+    }else if(mode===12){
+        landscape('#221e39','#563554')
+        for(let j=0;j<7;j++)for(let i=-1;i<7;i++)box(i*40+j%2*20,j*21,38,19,'#423857')
+        disc(120,91,51,'#1b192e');box(69,90,102,65,'#1b192e')
+        for(let x of [27,210]){
+            box(x,80,5,31,'#170f21');disc(x+2,78,9,'#ff7948');disc(x+2,76,4+Math.sin(t/100),'#fff59c')
+        }
+        box(0,150,240,40,'#30243f')
+        warrior(delay8&&lastHit?94:42,145,1,'#6bc7b6',delay8&&lastHit)
+        if(r.room===5){
+            for(let d of [-1,1])poly('#a34b70',144,126,144+d*55,68,144+d*47,108,144+d*57,129)
+            const mid=139+Math.sin(t/340)*5
+            disc(mid,122,23,'#904360')
+            box(mid-15,106,30,38,'#fbb557')
+            for(let i of [-1,1]){
+                poly(gold,mid+i*21,99,mid+i*30,67,mid+i*4,87)
+                box(mid+i*20-5,133,11,13,'#a34b70')
+            }
+            box(mid-24,87,48,27,'#bf5163')
+            box(mid-17,108,34,14,'#f48061')
+            for(let i of [-1,1]){
+                box(mid+i*13-5,96,10,7,'#fff878')
+                box(mid+i*13-1,96,3,7,'#421535')
+                box(mid+i*7-2,112,4,4,'#662337')
+                poly('#fff5dd',mid+i*12-3,121,mid+i*12+3,121,mid+i*12,129)
+            }
+        }else monster(159-36*p,148,1.08,t/200,r.room%3)
+        letter(q,120,44,32)
+        letter((r.room===5?'DRAGON':'MONSTER')+' · '+Math.max(0,r.life)+' HP',120,171,12,gold)
+    }
+    if(live&&[5,6,7,12].includes(mode))box(0,186,240*(1-p),4,p>.72?red:mint)
+    if(delay8&&!lastHit)box(0,0,240,190,'#ff345330')
+    ctx.restore()
+}
+
+const roundKey = i => i>4?"kd.game."+i: i===4?'kanaDay.survival.v1':'kanaDay.round.v1.'+i
 function checkpoint(){
-    if(!active||(!total&&mode!==4))return
+    if(!active||(!total&&mode<4))return
     save(roundKey(mode),{
         filters:enabled.join(),deck,queue,retries,current,selectedPairs,
-        total,fast,remaining,run:mode===4?{...run,spent:run.spent+(effect?0:Math.max(0,(paused?pauseTime:performance.now())-started))}:run,misses:[...misses]
+        total,fast,remaining,run:mode>=4?{...run,spent:run.spent+(effect||delay8?0:Math.max(0,(paused?pauseTime:performance.now())-started))}:run,misses:[...misses]
     })
 }
 function offerResume(){
@@ -476,9 +880,10 @@ function offerResume(){
     fast=r.fast
     remaining=r.remaining
     progress()
-    $('tag').textContent=tabs[mode].textContent+' · Saved round'
+    $('tag').textContent=(mode>4?gameName(mode):tabs[mode].textContent)+' · Saved round'
     $('glyph').textContent=total+' reviewed'
     $('hint').textContent='Your next card is ready.'
+    if(mode>4){paint8();$('banner').textContent=gameName(mode);$('hint').textContent=games[mode-4][2]}
     if(mode===4){
         $('banner').textContent='Wave '+(1+Math.floor(total/5))
         $('hint').textContent=run.kills+' kills · '+run.points+' points saved'
@@ -519,6 +924,7 @@ $('listen').onclick=()=>{
 }
 function actions(items){
     $('buttons').className='actions'
+    $('buttons').style.opacity='1'
     $('buttons').replaceChildren(...items.map(([label,style,fn])=>{
         const b=document.createElement('button')
         b.textContent=label
@@ -528,6 +934,7 @@ function actions(items){
     }))
 }
 function progress(){
+    if(mode>4)return hud()
     if(mode===4){
         $('count').textContent='Wave '+(1+Math.floor(total/5))+' · '+run.kills+' kills · '+run.points+' pts'
         $('score').textContent='♥'.repeat(run.hp)+'♡'.repeat(3-run.hp)
@@ -545,14 +952,19 @@ function reset(nextMode,go=false){
     effect=null
     held=false
     mode=nextMode
-    document.body.className=mode===4?'night':''
-    $('arena').hidden=mode!==4
+    delay8=0
+    $('buy').hidden=true
+    $('training').hidden=mode<4
+    $('games').textContent=mode>=4?gameName(mode):'Game library'
+    document.body.className=mode>=4?'night':''
+    $('arena').hidden=mode<4
     $('hold').hidden=$('rune').hidden=true
     $('hold').textContent='Ⅱ'
     $('banner').textContent=''
     
     feedback=''
     run={hp:3,kills:0,wrong:[],distance:0,spent:0,points:0,combo:0,correct:0,xp:0}
+    if(mode>4)initGame()
     journey()
     $('hint').className=''
     save('kanaDay.lastMode',mode)
@@ -581,11 +993,19 @@ function reset(nextMode,go=false){
         $('tag').textContent='Filters'
         $('glyph').textContent='No matching cards'
         $('hint').textContent=['Select at least one kana.','Enable a pair such as シ and ツ.','Enable all the kana in a word such as ねこ.','Select at least one kana.','Select at least one kana.'][mode]
+        if(mode>=4){$('banner').textContent='No kana selected';$('hint').textContent='Choose some kana in Filters.'}
         actions([['Change filters','primary',openPanel]])
         return
     }
     if(go) return begin()
     if(offerResume())return
+    if(mode>4){
+        paint8()
+        $('banner').textContent=gameName(mode)
+        $('hint').textContent=games[mode-4][2]
+        actions([['Play','primary',begin]])
+        return
+    }
     if(mode===4){
         $('banner').textContent='KANA SURVIVAL'
         $('hint').textContent='Tap the right reading before the zombie reaches you.'
@@ -616,6 +1036,14 @@ function tick(){
 let lastTick
 function card(){
     if(!total) lastTick=performance.now()
+    const previewLocked=mode===5||mode===9
+    if(previewLocked&&queue.length){
+        current=queue.shift()
+        previous=current
+        showCard()
+        checkpoint()
+        return
+    }
     if(!queue.length){
         queue=shuffle(deck.filter(c=>!retries.some(r=>r.key===c)))
         if(!queue.length) queue=shuffle(deck.slice())
@@ -648,7 +1076,8 @@ function showCard(){
     $('glyph').textContent=current
     $('answer').textContent=''
     $('hint').textContent='Say the reading, then tap to check.'
-    if(mode===4){
+    if(mode>4)nextGame()
+    else if(mode===4){
         $('hint').textContent=feedback||'Pick the reading to shoot.'
         quiz()
     }else{
@@ -690,11 +1119,18 @@ function grade(g){
     save('kanaDay.v1',stats)
     retries=retries.filter(r=>r.key!==current)
     if(g<2&&deck.length>1){
-        retries.push({key:current,at:total+Math.min(deck.length-1,g?5:2)})
-        queue=queue.filter(c=>c!==current)
+        if(mode===5||mode===9){
+            const locked=mode===5?1:run.wire===0?0:4-run.wire
+            const later=queue.slice(locked).filter(c=>c!==current)
+            queue=queue.slice(0,locked).concat(later)
+            if(!queue.includes(current))queue.splice(Math.max(locked,g?5:2),0,current)
+        }else{
+            retries.push({key:current,at:total+Math.min(deck.length-1,g?5:2)})
+            queue=queue.filter(c=>c!==current)
+        }
     }
     progress()
-    if(mode===4?run.hp<=0:total>=20&&mode!==3)finish()
+    if(mode>4?run.over:mode===4?run.hp<=0:total>=20&&mode!==3)finish()
     else card()
 }
 function finish(){
@@ -713,6 +1149,13 @@ function finish(){
         $('banner').textContent='GAME OVER'
         $('hint').textContent=current+' = '+roma(current)+' · Best '+trip.zBest+' pts · +'+run.xp+' XP'
     }
+    if(mode>4){
+        $('buy').hidden=$('hold').hidden=true
+        $('banner').textContent=run.over
+        $('hint').textContent=(feedback||'')+' · Best '+(trip['best'+mode]||0)+' pts'
+        actions([['Games','grey',gameMenu],['Play again','primary',()=>reset(mode,true)]])
+        return
+    }
     const options=[['Another round','primary',()=>reset(mode,true)]]
     if(misses.size&&mode!==4)options.unshift(['Retry tricky ones','grey',()=>{const cards=[...misses];save(roundKey(mode),null);reset(mode);deck=cards
         if(mode===1)selectedPairs=pairs.filter(allowed)
@@ -720,9 +1163,9 @@ function finish(){
     actions(options)
 }
 document.addEventListener('keydown',event=>{
-    if(mode===4&&active&&event.code==='KeyP'&&!$('panel').open){setHold();return}
+    if(mode>=4&&active&&!$('picker').open&&event.code==='KeyP'&&!$('panel').open){setHold();return}
     if(!active||paused||event.repeat||event.altKey||event.ctrlKey||event.metaKey)return
-    if(mode===4){
+    if(mode>=4){
         if(['1','2','3','4'].includes(event.key))$('buttons').children[Number(event.key)-1].click()
         return
     }
@@ -740,7 +1183,7 @@ function pause(){
     pauseTime=performance.now()
 }
 function resume(){
-    if(held||!paused||document.hidden||$('panel').open)return
+    if(held||!paused||$('picker').open||document.hidden||$('panel').open)return
     lastFrame=performance.now()
     started+=performance.now()-pauseTime
     lastTick=performance.now()
@@ -795,13 +1238,14 @@ $('close').onclick=()=>$('panel').close()
 $('panel').onclose=()=>{
     if(original!==enabled.join()){
         save('megaTrainerSettings',enabled)
-        tabs.forEach((_,i)=>save(roundKey(i),null))
+        for(let i=0;i<games.length+4;i++)save(roundKey(i),null)
         reset(mode)
     }else resume()
 }
 tabs.forEach((t,i)=>t.onclick=()=>{if(mode!==i)reset(i)})
 
+$('training').onclick=()=>{pause();reset(0)}
 const lastMode=read('kanaDay.lastMode',4)
-reset([0,1,2,3].includes(lastMode)&&read(roundKey(lastMode),null)?lastMode:4)
+reset(Number.isInteger(lastMode)&&lastMode>=0&&lastMode<13?lastMode:4)
 </script>
 </html>
